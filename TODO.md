@@ -124,7 +124,21 @@ Each airfield's file now has a `proceduresSource` note saying what was found and
 
 ## Later
 
-- [ ] Stand-alone on the Quest, without the Mac: put the built files on a web server with a proper certificate and keep a copy on the headset. About a day. Needs licensed aerial photos first.
+- [ ] **Open it up to other people, with no laptop server.** Parked on 28 Nov 2026 until enough people want access. In order of preference: a Quest store app, a website, a script on a laptop. The website comes first, because the store app is that website packaged (Meta supports VR web apps in its store).
+  - A build of the sim that needs no server behind it, hosted on GitHub's free hosting or on the owner's own site.
+  - Host the open data ourselves: terrain, trees, buildings, runways and circuits are about 2.5 MB an airfield, from government LIDAR, Copernicus and OpenStreetMap, all of which may be re-hosted with credits (licences not re-read on the day).
+  - Scenery from Google's 3D ground, streamed live with Google's logo and credits. Storing or pre-fetching it is not allowed. It is charged per session of up to three hours: 1,000 a month free, then about $6 per 1,000. Ten people flying ten airfields a day is about $12 a month as built (a new session for each airfield) or free if one session covers a whole sitting. Lock the key to the website and lower the daily quota as a spending cap.
+  - The moving map needs a new source: it is drawn from the Esri photos now.
+  - Esri's photos are a fallback only. A public app needs an Esri account and key and must show credits; tiles may not be exported in volume, so stitched photos cannot be hosted, and nothing found clearly allows keeping them in the browser. About 1,024 tiles an airfield: 2 million a month free, then $0.15 per 1,000, so the same ten people would cost about $160 a month at today's quality, or nothing at half resolution.
+  - `tools/bake.py` downloads Esri tiles in bulk without a key, which Esri's terms restrict. Replace it with a keyed, limited fetch or another source before pointing other people at it.
+  - The runway editor cannot save to files on a public site: published airfields only, with other people's edits kept in their own browser.
+  - Then: make it installable (an icon on the Quest), and package it for Meta's store, which has its own review.
+  - Imagery that may be stored and re-hosted, searched 28 Nov 2026. Only two sources allow it:
+    - Environment Agency vertical aerial photography: Open Government Licence, 10 to 50 cm a pixel, but England only and flown project by project, mostly along rivers and coasts. Check each English airfield against its coverage index before counting on it.
+    - Sentinel-2: about 10 m a pixel, free to re-host with credit. EOX's ready-made cloud-free mosaic is CC BY for its 2016 edition only; later years are non-commercial. Good enough for the wide surroundings and for the moving map zoomed out, not for the airfield itself.
+    - Scotland has no open high-resolution aerial imagery; the 25 cm national set is licensed to the public sector only.
+    - MapTiler, Mapbox and Azure all forbid storing or re-hosting tiles, and their terms are doubtful about using tiles as textures outside their own maps. No better than Esri for this.
+    - So: Google's 3D ground for the scenery, Sentinel-2 hosted by us for the moving map and far distance, and Environment Agency photos as a sharper hosted layer where an English airfield happens to be covered.
 - [ ] PeaBee as a second aircraft.
 - [ ] A real bar and foot pedals.
 - [ ] SkyDemon link.

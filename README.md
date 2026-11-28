@@ -559,14 +559,20 @@ The call for each leg is prompted in two places.
   circuit and see what is coming. The climb-out sign carries the call made
   before rolling. Nothing is given for the turn crosswind after take-off,
   because nothing is said there.
-- **On the moving map**, the call comes up in full at the foot of the map as
-  its leg begins, with the frequency, and goes after 12 seconds. On the ground
-  before the first take-off it shows the departure call; after landing, once
-  slowed down, "runway vacated". On the way in to an overhead join the first
-  call comes up on coming within 3 nm of the overhead.
+- **On a plaque on the panel**, to the right of the radio, the call that is
+  due is written out in full as it is said, callsign and all, under the name
+  of the station being called and the aircraft's callsign. On the ground
+  before take-off it is the departure call; in the air each leg's call comes
+  up as the leg begins; after landing, once slowed down, "runway vacated"; and
+  on the way in to an overhead join the first call comes up on coming within
+  3 nm of the overhead. A call stays on the plaque until the next one is due,
+  and its heading is on a bright tab for the first 12 seconds
+  (`src/radioPrompt.ts`). The radio beside it is tuned to the airfield's
+  frequency.
 
-(The full calls were first put on the signs in the sky. They made the signs
-big enough to get in the way of flying.)
+(The full calls were first put on the signs in the sky, where they made the
+signs big enough to get in the way of flying, and then at the foot of the
+moving map, where they covered the map.)
 
 The wording follows the UK Radiotelephony Manual (CAP 413) for the two kinds
 of airfield a microlight mostly uses (`src/radio.ts`, `test/radio.test.ts`):
@@ -580,7 +586,8 @@ of airfield a microlight mostly uses (`src/radio.ts`, `test/radio.test.ts`):
 A right-hand circuit is said ("downwind right-hand"); a left-hand one is not.
 An airfield's station and frequency are the `radio` entry in
 `airfields/<id>.json`, taken from its own published details. An airfield with
-none recorded is taken as "<name> Traffic" on SafetyCom, 135.480. The calls
+none recorded is taken as "<name> Traffic" on SafetyCom, 135.480. The radio on
+the panel is tuned to the same frequency. The calls
 are a prompt for practising, not the airfield's briefing: check the frequency
 before going.
 
@@ -735,7 +742,6 @@ LIDAR scenery here is better), while Haworth, Keighley and Leeds have real 3D.
 - The flight model is a simple one: a point with a bank angle. The two-body weight-shift model is next.
 - Trees and buildings are plain shapes: lumpy crowns and boxes. Walls, fences and hedges exist only where drawn by hand on the map page.
 - Nothing stops you taxiing or flying through a wall, tree or building.
-- In the headset there is no way yet to choose which runway end to start from; it uses the one saved on the map page.
 - A slope across the runway is not felt, only the slope along it.
 - The aircraft has no pilot's body, casts no shadow, and its colours are a guess.
 - Real bar and pedals, SkyDemon output, radio practice, multiplayer.

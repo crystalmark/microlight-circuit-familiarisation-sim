@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import type { Controls, FlightModel } from './sim/flightModel'
+import { SAFETYCOM } from './radio'
+import type { Prompt } from './radioPrompt'
 
 // The QuikR's instrument panel, laid out from a photo of G-ABCD
 // (reference/quikr-dashboard.webp).
@@ -33,6 +35,12 @@ const TACHO = { x: 7.8, y: 16.3, r: 3.0 }
 const OIL_TEMP = { x: 14.3, y: 16.4, r: 2.7 }
 const RADIO = { x: -3.0, y: 36.2, w: 7.4, h: 16.5 }
 const RADIO_SCREEN = { x: -3.0, y: 33.4, w: 4.4, h: 2.9 }
+// The plaque for the radio calls: a plate fixed to the right of the radio, level with its
+// screen, standing a little proud of the panel and reaching out past the stem it is on. It
+// stops short of the radio's keys because from the seat the front strut hides what is
+// beside them.
+const PLAQUE = { x: 8.4, y: 32.6, w: 13.8, h: 8.6 }
+const PLAQUE_PX = 48 // its own picture's pixels per centimetre
 
 // ---- how each dial turns a value into a needle angle, in degrees clockwise from straight up
 
@@ -483,6 +491,15 @@ export class Dashboard {
   private readonly screenTexture: THREE.CanvasTexture
   private readonly panel: THREE.CanvasTexture
   private sinceScreen = 1
+  private readonly plaque = document.createElement('canvas')
+  private readonly plaqueTexture: THREE.CanvasTexture
+  /** What the plaque was last drawn with, so it is only redrawn when something on it changes. */
+  private plaqueShows = ''
+  private station = ''
+  private callsign = ''
+  private prompt: Prompt | null = null
+  /** What the radio is tuned to: SafetyCom until the airfield's own is set. */
+  private frequency = SAFETYCOM
   // slow-moving engine readings
   private coolantC = 82
   private oilC = 88
@@ -492,6 +509,20 @@ export class Dashboard {
   setRegistration(registration: string) {
     this.panel.image = paintPanel(registration)
     this.panel.needsUpdate = true
+    this.callsign = registration
+    this.drawPlaque()
+  }
+
+  /** Who is being called, as spoken: "East Fortune Radio", "Troutbeck Traffic". It heads the plaque. */
+  setStation(name: string) {
+    this.station = name
+    this.drawPlaque()
+  }
+
+  /** The radio call that is due, for the plaque; null when none is being prompted. */
+  setPrompt(prompt: Prompt | null) {
+    this.prompt = prompt
+    this.drawPlaque()
   }
 
   constructor(anisotropy = 8) {
@@ -540,6 +571,20 @@ export class Dashboard {
     )
     lcd.position.copy(at(RADIO_SCREEN.x, RADIO_SCREEN.y, 0.0015))
     this.group.add(lcd)
+
+    // the plaque for the radio calls, another live picture
+    this.plaque.width = PLAQUE.w * PLAQUE_PX
+    this.plaque.height = PLAQUE.h * PLAQUE_PX
+    this.plaqueTexture = new THREE.CanvasTexture(this.plaque)
+    this.plaqueTexture.colorSpace = THREE.SRGBColorSpace
+    this.plaqueTexture.anisotropy = anisotropy
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(PLAQUE.w / 100, PLAQUE.h / 100),
+      new THREE.MeshBasicMaterial({ map: this.plaqueTexture, transparent: true, alphaTest: 0.5 }),
+    )
+    plate.position.copy(at(PLAQUE.x, PLAQUE.y, 0.004))
+    this.group.add(plate)
+    this.drawPlaque()
   }
 
   update(dt: number, model: FlightModel, controls: Controls) {
@@ -574,8 +619,96 @@ export class Dashboard {
   }
 
   /**
-   * The radio screen shows a frequency and, underneath, what the sim is reading from the
-   * bar. In the headset there is nowhere else to see that.
+   * The plaque beside the radio: who to call and the aircraft's callsign at the top, and
+   * under them the call that is due, in full, as it is said. A call that has just become
+   * due has its heading on a bright tab for a few seconds.
+   */
+  private drawPlaque() {
+    const p = this.prompt
+    const shows = `${this.station}|${this.callsign}|${p ? `${p.when}|${p.call}|${p.fresh}` : ''}`
+    if (shows === this.plaqueShows) return
+    this.plaqueShows = shows
+    const c = this.plaque.getContext('2d')!
+    const w = this.plaque.width
+    const h = this.plaque.height
+    const cm = (v: number) => v * PLAQUE_PX
+    c.clearRect(0, 0, w, h)
+    // the plate: black, with a pale engraved edge and a screw in each corner
+    c.fillStyle = '#101214'
+    c.beginPath()
+    c.roundRect(0, 0, w, h, cm(0.5))
+    c.fill()
+    c.lineWidth = cm(0.07)
+    c.strokeStyle = '#aeb4ba'
+    c.beginPath()
+    c.roundRect(cm(0.22), cm(0.22), w - cm(0.44), h - cm(0.44), cm(0.36))
+    c.stroke()
+    c.fillStyle = '#7d848b'
+    for (const [x, y] of [[0.62, 0.62], [PLAQUE.w - 0.62, 0.62], [0.62, PLAQUE.h - 0.62], [PLAQUE.w - 0.62, PLAQUE.h - 0.62]]) {
+      c.beginPath()
+      c.arc(cm(x), cm(y), cm(0.16), 0, Math.PI * 2)
+      c.fill()
+    }
+    const left = cm(0.9)
+    const wide = w - left * 2
+    c.textAlign = 'left'
+    c.textBaseline = 'middle'
+    const line = (s: string, y: number, sizeCm: number, colour: string, style = '700') => {
+      c.font = `${style} ${cm(sizeCm)}px system-ui, sans-serif`
+      c.fillStyle = colour
+      c.fillText(s, left, cm(y), wide)
+    }
+    // who is called on the left, and who is calling on the right
+    line(this.station.toUpperCase(), 1.3, 0.5, '#aeb4ba')
+    c.textAlign = 'right'
+    c.font = `800 ${cm(0.86)}px system-ui, sans-serif`
+    c.fillStyle = '#f4f4f4'
+    c.fillText(this.callsign, w - left, cm(1.26))
+    c.textAlign = 'left'
+    c.fillStyle = '#3a3f45'
+    c.fillRect(left, cm(2.0), wide, cm(0.05))
+    if (!p) {
+      line('NO CALL DUE', 2.9, 0.5, '#7d848b')
+      this.plaqueTexture.needsUpdate = true
+      return
+    }
+    // when it is said: on a bright tab while it is newly due
+    const when = `SAY · ${p.when.toUpperCase()}`
+    c.font = `700 ${cm(0.52)}px system-ui, sans-serif`
+    if (p.fresh) {
+      c.fillStyle = '#ffe9a8'
+      c.fillRect(left - cm(0.2), cm(2.42), Math.min(wide + cm(0.4), c.measureText(when).width + cm(0.4)), cm(0.95))
+    }
+    line(when, 2.91, 0.52, p.fresh ? '#101214' : '#ffe9a8')
+    // the call, broken where it will fit
+    c.font = `italic 600 ${cm(0.8)}px system-ui, sans-serif`
+    const lines: string[] = []
+    let row = ''
+    for (const word of `\u201c${p.call}\u201d`.split(' ')) {
+      const next = row ? `${row} ${word}` : word
+      if (row && c.measureText(next).width > wide) {
+        lines.push(row)
+        row = word
+      } else {
+        row = next
+      }
+    }
+    if (row) lines.push(row)
+    // a long call (the first one inbound) is set a little closer so that it all goes on
+    const pitch = Math.min(1.05, (PLAQUE.h - 4.2) / lines.length)
+    lines.forEach((text, i) => line(text, 4.2 + i * pitch, 0.8, '#ffe9a8', 'italic 600'))
+    this.plaqueTexture.needsUpdate = true
+  }
+
+  /** Tune the radio: the airfield's own frequency as its plate writes it, such as "118.755". */
+  setFrequency(frequency: string) {
+    this.frequency = frequency
+    this.sinceScreen = Infinity
+  }
+
+  /**
+   * The radio screen shows the frequency it is tuned to and, underneath, what the sim is
+   * reading from the bar. In the headset there is nowhere else to see that.
    */
   private drawScreen(controls: Controls) {
     const c = this.screen.getContext('2d')!
@@ -585,7 +718,7 @@ export class Dashboard {
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     c.font = '700 44px ui-monospace, Menlo, monospace'
-    c.fillText('129.830', 128, 46)
+    c.fillText(this.frequency, 128, 46, 240)
     c.font = '700 22px ui-monospace, Menlo, monospace'
     c.fillText('BAR', 128, 88)
     const pct = (v: number) => `${Math.round(Math.abs(v) * 100)}%`

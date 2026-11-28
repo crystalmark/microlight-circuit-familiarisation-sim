@@ -3,6 +3,7 @@ import { VRButton } from 'three/addons/webxr/VRButton.js'
 import { circuitPath, describeCircuit, describeJoin, directions, overheadFt, overheadJoinPath, type GuidanceKind } from './circuit'
 import { CircuitMarkers } from './circuitMarkers'
 import { DEFAULT_CALLSIGN, radioCalls, stationFor, tidyCallsign } from './radio'
+import { RadioPrompter } from './radioPrompt'
 import { Features } from './features'
 import { AircraftShadow } from './shadow'
 import { gradeLanding, spotOn, type Grade } from './sim/landing'
@@ -312,11 +313,14 @@ async function start() {
   // the moving map on the dash; ?map=0 leaves it off
   const tablet = params.get('map') === '0' ? null : new Tablet(scenery, renderer.capabilities.getMaxAnisotropy())
   if (tablet) trike.mountTablet(tablet.group)
+  // which radio call is due, for the plaque beside the radio
+  const prompter = new RadioPrompter()
   let startPoint: { position: [number, number]; heading: number } = scenery.pack.start
   const reset = () => {
     model.reset(startPoint.position[0], startPoint.position[1], startPoint.heading, world)
     input.closeThrottle()
     tablet?.reset()
+    prompter.reset()
     msg.style.display = 'none'
   }
   reset()
@@ -371,6 +375,9 @@ async function start() {
   }
   let callsign = tidyCallsign(params.get('callsign')) ?? tidyCallsign(lastCallsign) ?? DEFAULT_CALLSIGN
   trike.dashboard.setRegistration(callsign)
+  // the radio on the dash is tuned to this airfield: its own frequency, or SafetyCom where it has none
+  trike.dashboard.setFrequency(station.frequency)
+  trike.dashboard.setStation(station.name)
   const withCalls = params.get('calls') !== '0'
   const nearestCircuit = (point: { position: [number, number]; heading: number }) => {
     let best = -1
@@ -428,15 +435,16 @@ async function start() {
     const noJoin = c?.direction.pattern?.overheadJoin === false
     const join = guidanceKind === 'overhead-join' && !noJoin
     const path = c ? (join ? c.join : c.path) : undefined
-    const radio = c && withCalls ? { calls: radioCalls(station, callsign, c.direction, overheadFt(c.direction)), frequency: station.frequency } : undefined
-    markers.show(c?.direction ?? null, path, c?.height, radio?.calls)
+    const calls = c && withCalls ? radioCalls(station, callsign, c.direction, overheadFt(c.direction)) : undefined
+    markers.show(c?.direction ?? null, path, c?.height, calls)
+    prompter.setGuidance(c && path && calls ? { kind: join ? 'overhead-join' : 'circuit', path, runwayHeight: c.height, calls } : null)
     if (c && path) {
       const d = c.direction
       const ft = (n: number) => n.toLocaleString('en-GB')
       const title = join
         ? `OVERHEAD JOIN ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(overheadFt(d))} ft then ${ft(d.heightFt)} ft`
         : `CIRCUIT ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(d.heightFt)} ft${d.pattern?.note ? ` · ${d.pattern.note.toUpperCase()}` : ''}`
-      tablet?.setGuidance({ kind: join ? 'overhead-join' : 'circuit', title, path, runwayHeight: c.height, radio })
+      tablet?.setGuidance({ kind: join ? 'overhead-join' : 'circuit', title, path, runwayHeight: c.height })
       // In the headset the page's own message cannot be seen, so the choice is named across
       // the map too, with how to start on that runway if it is not the one you last started on.
       if (announce) {
@@ -510,6 +518,7 @@ async function start() {
   let last = performance.now()
   let carry = 0
   let crashedFor = 0
+  let sincePrompt = 1
   const landing: { seen: Touchdown | null; first: Touchdown | null; worst: Touchdown | null; bounces: number; at: number; crash: string; hide: number } = {
     seen: null,
     first: null,
@@ -606,6 +615,12 @@ async function start() {
     if (input.zoomRequested) tablet?.zoomBy(input.zoomRequested)
     input.zoomRequested = 0
     tablet?.update(paused ? 0 : dt, model)
+    // the call that is due is looked at five times a second, which is plenty
+    sincePrompt += paused ? 0 : dt
+    if (sincePrompt >= 0.2) {
+      trike.dashboard.setPrompt(prompter.update(sincePrompt, model))
+      sincePrompt = 0
+    }
     objects.update(now / 1000, world.wind)
     features?.update(paused ? 0 : dt, world.wind)
     if (google) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { legName, nearestOnPath, type CircuitPoint, type Leg } from './circuit'
-import { wrapCall, type Calls } from './radio'
+import { legName, nearestOnPath, type CircuitPoint } from './circuit'
+import { ON_LINE } from './radioPrompt'
 import type { Scenery } from './scenery'
 import type { FlightModel } from './sim/flightModel'
 
@@ -38,9 +38,6 @@ const GREEN = '#86ff5c'
 const VIOLET = '#c0a2ff'
 const AMBER = '#ffb347'
 const TRAIL = 'rgba(80, 220, 255, 0.9)'
-const SPEECH = '#ffe9a8'
-/** Within this far of the guidance line, in metres, you count as flying it. */
-const ON_LINE = 350
 
 /** The guidance drawn in the sky, as the map needs it. */
 export interface Guidance {
@@ -50,13 +47,7 @@ export interface Guidance {
   path: CircuitPoint[]
   /** Height of the runway above sea level, metres. */
   runwayHeight: number
-  /** The radio calls for this runway direction and the frequency they go out on, if they are to be prompted. */
-  radio?: { calls: Calls; frequency: string }
 }
-/** How long a radio call stays on the map once it is due, seconds. */
-const SAY_S = 12
-/** On the way in to an overhead join, the first call is prompted on coming within this distance, metres. */
-const INBOUND_AT = 3 * 1852
 /** Height of the strip of figures along the bottom, in pixels. */
 const STRIP = 88
 
@@ -117,14 +108,6 @@ export class Tablet {
   private readonly base: { size: number; image: HTMLCanvasElement }[] = []
   private credit: string | null = null
   private notice: { title: string; lines: string[]; colour: string; left: number } | null = null
-  /** The radio call that is due now, shown for a while at the foot of the map. */
-  private say: { caption: string; call: string; left: number } | null = null
-  /** The last leg of the guidance flown along, so each call is prompted once as its leg begins. */
-  private leg: Leg | null = null
-  /** Whether the wheels have left the ground since the last start. */
-  private flown = false
-  /** How far it was to the circle over the airfield at the last look, metres. */
-  private lastRun = 0
 
   constructor(
     private readonly scenery: Scenery,
@@ -225,9 +208,6 @@ export class Tablet {
     this.guidance = guidance
     this.since = REDRAW_S
     this.sheetStale = true
-    this.say = null
-    this.leg = null
-    this.lastRun = 0
   }
 
   /** Put a notice across the map for a while, such as how the last landing went. */
@@ -255,10 +235,6 @@ export class Tablet {
     this.groundSpeed = 0
     this.since = REDRAW_S
     this.sheetStale = true
-    this.say = null
-    this.leg = null
-    this.flown = false
-    this.lastRun = 0
   }
 
   update(dt: number, model: FlightModel) {
@@ -281,10 +257,6 @@ export class Tablet {
         if (this.trail.length > 1500) this.trail.shift()
         this.sinceTrail = 0
       }
-    }
-    if (this.say) {
-      this.say.left -= dt
-      if (this.say.left <= 0) this.say = null
     }
     if (this.notice) {
       this.notice.left -= dt
@@ -626,50 +598,6 @@ export class Tablet {
         const run = Math.min(...circle.map((p) => Math.hypot(p.e - model.e, p.n - model.n)))
         this.text(`overhead in ${(run / NM).toFixed(1)} nm`, W - 14, 68, 21, '#cfd8dd', 'right')
       }
-    }
-
-    // The radio call that is due. On the ground it stays up: the one before take-off, or the
-    // one once clear of the runway. In the air each leg's call comes up as the leg begins and
-    // goes after a few seconds, and on the way in to an overhead join the first call comes
-    // up a few miles out.
-    const radio = g?.radio
-    let due: { caption: string; call: string } | null = null
-    if (g && radio) {
-      if (model.onGround) {
-        this.leg = null
-        if (!this.flown) due = { caption: `BEFORE TAKE-OFF · ${radio.frequency}`, call: radio.calls.departure }
-        else if (this.groundSpeed < 8) due = { caption: `CLEAR OF THE RUNWAY · ${radio.frequency}`, call: radio.calls.vacated }
-      } else {
-        this.flown = true
-        const near = nearestOnPath(g.path, model.e, model.n, model.u - g.runwayHeight)
-        const leg = near && near.distance < ON_LINE ? near.point.leg : null
-        if (leg && leg !== this.leg) {
-          const call = radio.calls.legs[leg]
-          if (call) this.say = { caption: `${legName(leg)} · ${radio.frequency}`, call, left: SAY_S }
-        }
-        if (leg) this.leg = leg
-        if (g.kind === 'overhead-join') {
-          const run = Math.min(...g.path.filter((p) => p.leg === 'overhead').map((p) => Math.hypot(p.e - model.e, p.n - model.n)))
-          if (!leg && this.lastRun > INBOUND_AT && run <= INBOUND_AT) this.say = { caption: `INBOUND · ${radio.frequency}`, call: radio.calls.inbound, left: SAY_S * 2 }
-          this.lastRun = run
-        }
-        due = this.say
-      }
-    }
-    if (due) {
-      const lines = wrapCall(due.call, 54)
-      const tall = 40 + lines.length * 30
-      const top = H - STRIP - 30 - tall
-      c.fillStyle = 'rgba(8, 13, 17, 0.88)'
-      c.fillRect(24, top, W - 48, tall)
-      c.fillStyle = SPEECH
-      c.fillRect(24, top, 6, tall)
-      this.text(`SAY · ${due.caption}`, 44, top + 18, 16, '#9fb2bb', 'left')
-      c.font = 'italic 600 24px system-ui, sans-serif'
-      c.fillStyle = SPEECH
-      c.textAlign = 'left'
-      c.textBaseline = 'middle'
-      lines.forEach((line, i) => c.fillText(`${i === 0 ? '\u201c' : ''}${line}${i === lines.length - 1 ? '\u201d' : ''}`, 44, top + 46 + i * 30, W - 88))
     }
 
     // a notice, such as how the last landing went: a panel across the upper part of the map

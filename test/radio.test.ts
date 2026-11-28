@@ -62,3 +62,36 @@ test('a typed callsign is tidied, and nonsense is turned away', () => {
   assert.equal(tidyCallsign(null), null)
   assert.equal(shortCallsign('G-MZZZ'), 'G-ZZ')
 })
+
+test('the plaque: the call that is due follows the flight, and stays until the next one', async () => {
+  const { circuitPath } = await import('../src/circuit.ts')
+  const { RadioPrompter } = await import('../src/radioPrompt.ts')
+  const calls = radioCalls(stationFor('Troutbeck'), 'G-ABCD', d29, 1500)
+  const path = circuitPath(d29)
+  const on = (leg: string) => path.find((p) => p.leg === leg)!
+  const prompter = new RadioPrompter()
+  assert.equal(prompter.update(0.2, { e: 400, n: -150, u: 0, v: 0, onGround: true }), null, 'no guidance, no call')
+  prompter.setGuidance({ kind: 'circuit', path, runwayHeight: 0, calls })
+  const waiting = prompter.update(0.2, { e: 400, n: -150, u: 0, v: 0, onGround: true })!
+  assert.equal(waiting.when, 'Before take-off')
+  assert.match(waiting.call, /^Troutbeck Traffic, G-ABCD, lining up runway 29/)
+  // climbing out there is nothing new to say, so the last call stays
+  const up = on('upwind')
+  assert.equal(prompter.update(0.2, { e: up.e, n: up.n, u: up.aal, v: 28, onGround: false })!.when, 'Before take-off')
+  const dw = on('downwind')
+  const downwind = prompter.update(0.2, { e: dw.e, n: dw.n, u: dw.aal, v: 30, onGround: false })!
+  console.log(`  ${downwind.when}: ${downwind.call}`)
+  assert.equal(downwind.call, 'Troutbeck Traffic, G-ABCD, downwind, runway 29, to land')
+  assert.equal(downwind.fresh, true)
+  const later = prompter.update(13, { e: dw.e, n: dw.n, u: dw.aal, v: 30, onGround: false })!
+  assert.equal(later.call, downwind.call)
+  assert.equal(later.fresh, false, 'no longer marked as new')
+  const fin = on('final')
+  assert.match(prompter.update(0.2, { e: fin.e, n: fin.n, u: fin.aal, v: 26, onGround: false })!.call, /final, runway 29, to land$/)
+  // rolling out fast it still says final; slowed down, runway vacated
+  assert.match(prompter.update(0.2, { e: 300, n: -110, u: 0, v: 15, onGround: true })!.call, /final/)
+  assert.match(prompter.update(0.2, { e: 0, n: 0, u: 0, v: 3, onGround: true })!.call, /runway vacated$/)
+  // and after a while on the ground, the next flight's first call
+  prompter.update(31, { e: 0, n: 0, u: 0, v: 3, onGround: true })
+  assert.equal(prompter.update(0.2, { e: 0, n: 0, u: 0, v: 0, onGround: true })!.when, 'Before take-off')
+})

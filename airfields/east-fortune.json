@@ -1,0 +1,246 @@
+{
+  "id": "east-fortune",
+  "name": "East Fortune",
+  "lat": 56.000849,
+  "lon": -2.735324,
+  "runways": [
+    {
+      "name": "11/29",
+      "widthM": 23,
+      "surface": "hard",
+      "confirmed": true,
+      "endsBng": [
+        [
+          354023.2,
+          678972.7
+        ],
+        [
+          354486.4,
+          678888
+        ]
+      ]
+    },
+    {
+      "name": "07/25",
+      "widthM": 15,
+      "surface": "short-grass",
+      "confirmed": true,
+      "endsBng": [
+        [
+          354193.7,
+          678842
+        ],
+        [
+          354453.1,
+          678920.9
+        ]
+      ]
+    }
+  ],
+  "start": {
+    "bng": [
+      354486.4,
+      678888
+    ],
+    "heading": 280
+  },
+  "windsocks": [],
+  "barriers": [
+    {
+      "kind": "fence",
+      "heightM": 1.2,
+      "pointsBng": [
+        [
+          354178.8,
+          678751.1
+        ],
+        [
+          354154.3,
+          678796.4
+        ],
+        [
+          354112.5,
+          678939.8
+        ],
+        [
+          354019.2,
+          678958.4
+        ],
+        [
+          354020.2,
+          678987.4
+        ],
+        [
+          354106.8,
+          678971.4
+        ]
+      ]
+    },
+    {
+      "kind": "fence",
+      "heightM": 1.2,
+      "pointsBng": [
+        [
+          354111.9,
+          678990.5
+        ],
+        [
+          354496.4,
+          678920.6
+        ],
+        [
+          354484.5,
+          678874.5
+        ],
+        [
+          354415.9,
+          678887.5
+        ],
+        [
+          354405,
+          678848.8
+        ],
+        [
+          354306.5,
+          678862.1
+        ],
+        [
+          354235,
+          678841.7
+        ],
+        [
+          354227.7,
+          678834.2
+        ],
+        [
+          354251.5,
+          678804.5
+        ],
+        [
+          354270.2,
+          678792.9
+        ],
+        [
+          354380.6,
+          678765.1
+        ],
+        [
+          354434.8,
+          678749.2
+        ],
+        [
+          354482.2,
+          678871.9
+        ]
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "runway": "29",
+      "hand": "left",
+      "heightFt": 500,
+      "note": "Flexwings",
+      "cornersBng": [
+        [
+          353856,
+          679002
+        ],
+        [
+          353799,
+          678487
+        ],
+        [
+          354958,
+          678244
+        ],
+        [
+          355032,
+          678782
+        ]
+      ]
+    },
+    {
+      "runway": "11",
+      "hand": "right",
+      "heightFt": 500,
+      "note": "Flexwings",
+      "finalTurnMinFt": 200,
+      "cornersBng": [
+        [
+          355032,
+          678782
+        ],
+        [
+          354958,
+          678244
+        ],
+        [
+          353799,
+          678487
+        ],
+        [
+          353856,
+          679002
+        ]
+      ]
+    },
+    {
+      "runway": "25",
+      "hand": "left",
+      "heightFt": 500,
+      "note": "Flexwings",
+      "cornersBng": [
+        [
+          353821,
+          678627
+        ],
+        [
+          353799,
+          678487
+        ],
+        [
+          354958,
+          678244
+        ],
+        [
+          355064,
+          679062
+        ]
+      ]
+    },
+    {
+      "runway": "07",
+      "hand": "right",
+      "heightFt": 500,
+      "note": "Flexwings",
+      "cornersBng": [
+        [
+          355064,
+          679062
+        ],
+        [
+          354958,
+          678244
+        ],
+        [
+          353799,
+          678487
+        ],
+        [
+          353821,
+          678627
+        ]
+      ]
+    }
+  ],
+  "patternsSource": "Pooley's East Fortune circuit diagram (2026), red flexwing circuit: 25/29 left-hand, 07/11 right-hand, all south of the runways. Corners read off the diagram by its latitude and longitude ticks; they fall within about 40 m of the fields in the aerial photo. 500 ft from the owner, 27 Nov 2026. Reference copies in reference/ (not in git).",
+  "proceduresSource": "Cross-checked on 27 Nov 2026 against East of Scotland Microlights' pilots' page (eosm.co.uk/pilots) and the Pooleys plate on it (revised Aug 2026). Confirmed: flexwing circuits south of the runways at 500 ft, 25/29 left-hand and 07/11 right-hand; final turn for 11 not below 200 ft (club rule, Aug 2025: at 200 ft or less in that turn, go around); the do-not-overfly area by the white posts. Differences: the plate says join overhead at 1,500 ft (the sim's overhead join is switched off here, as how the descent is flown is not known); runways are published as 450 x 12 m and 250 x 8 m; a 150 m grass strip 03/21 by the windsock, for resident flexwings, is not in the sim; from 29 turn at the end of the grass, do not fly straight out; from 11 do not turn north; wire fences at the thresholds and plastic barriers at the 11 threshold; model flying and motorcycle racing at the east end. Radio 118.755 East Fortune Radio, 120 ft, PPR.",
+  "overheadJoinFt": 1500,
+  "deadsideMaxM": 600,
+  "joinSource": "Join overhead at 1,500 ft (Pooleys plate, revised Aug 2026). From the owner, 27 Nov 2026: the dead side is between 11/29 and the railway, which runs about 750 m north of the runway; the descent is kept within 600 m of the runway.",
+  "radio": {
+    "station": "East Fortune Radio",
+    "frequency": "118.755"
+  }
+}

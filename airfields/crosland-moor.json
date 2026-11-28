@@ -1,0 +1,41 @@
+{
+  "id": "crosland-moor",
+  "name": "Crosland Moor",
+  "lat": 53.621667,
+  "lon": -1.830278,
+  "runways": [
+    {
+      "name": "07/25",
+      "widthM": 15,
+      "confirmed": false,
+      "endsBng": [
+        [
+          410829.3,
+          413596.8
+        ],
+        [
+          411577.4,
+          414073.5
+        ]
+      ],
+      "surface": "hard",
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "07": "left",
+          "25": "left"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      411560.5,
+      414062.8
+    ],
+    "heading": 237
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "No first-party page could be read (the airfield's site would not load). A flight-simulation club's sheet (Sept 2025, said to be taken from the airfield's site, and marked not for real use) gives: all circuits left-hand at 1,000 ft; overhead joins not mandatory; do not overfly Huddersfield and other towns within 2 nm below 1,000 ft; 25 preferred (uphill), slope about 2.7%; the runway is part asphalt (500 to 640 m) and part grass (250 m), where the sim has it all hard; turbulence on the approach to 25 from the quarry to the north; masts at Moorside Edge, Emley Moor and Holme Moss. Found by web research on 27 Nov 2026; third-party, not checked by the owner."
+}

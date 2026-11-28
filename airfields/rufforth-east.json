@@ -1,0 +1,46 @@
+{
+  "id": "rufforth-east",
+  "name": "Rufforth East",
+  "lat": 53.952146,
+  "lon": -1.174893,
+  "runways": [
+    {
+      "name": "05/23",
+      "widthM": 23,
+      "surface": "hard",
+      "confirmed": false,
+      "endsBng": [
+        [
+          453983.7,
+          450765.6
+        ],
+        [
+          454468.0,
+          451202.3
+        ]
+      ],
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "23": "left",
+          "05": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      454453.1,
+      451188.9
+    ],
+    "heading": 228
+  },
+  "windsocks": [],
+  "barriers": [],
+  "overheadJoinFt": 1000,
+  "proceduresSource": "Rufforth Airfield East flying orders (rev 3, July 2021, rufforthairfieldeast.co.uk) and the Pooleys entry (Nov 2023): circuit 500 ft, 23 left-hand, 05 right-hand, all circuits to the south and east to keep clear of the gliding site at Rufforth West; overhead join at 1,000 ft, descending on the dead side. Do not overfly Rufforth West below 2,500 ft. Hard runway about 500 x 23 m (the sim has 652 m, from OurAirports). Radio 120.380 Rufforth Radio. Other strips (14/32 residents only, 10/28 restricted) are not in the sim. Found by web research on 27 Nov 2026; not checked by the owner.",
+  "radio": {
+    "station": "Rufforth Radio",
+    "frequency": "120.380"
+  }
+}

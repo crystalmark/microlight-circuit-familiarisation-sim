@@ -1,0 +1,45 @@
+{
+  "id": "carradale-bay",
+  "name": "Carradale Bay",
+  "lat": 55.57778,
+  "lon": -5.4825,
+  "runways": [
+    {
+      "name": "07/25",
+      "widthM": 15,
+      "surface": "sand",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "25": "left",
+          "07": "right"
+        }
+      },
+      "confirmed": true,
+      "endsBng": [
+        [
+          180454.1,
+          637277.2
+        ],
+        [
+          180863.2,
+          637388.6
+        ]
+      ]
+    }
+  ],
+  "start": {
+    "bng": [
+      180454.1,
+      637277.2
+    ],
+    "heading": 75
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: nothing published beyond the owner's briefing sheet. A local guide mentions feral goats on the beach and the caravan park at its west end by the river mouth.",
+  "radio": {
+    "station": "Carradale Traffic",
+    "frequency": "129.835"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "nairns-mains",
+  "name": "Nairn's Mains",
+  "lat": 55.937592,
+  "lon": -2.849793,
+  "runways": [
+    {
+      "name": "10/28",
+      "widthM": 15,
+      "confirmed": false,
+      "endsBng": [
+        [
+          346844.3,
+          671987.4
+        ],
+        [
+          347216.5,
+          671899.2
+        ]
+      ],
+      "surface": "short-grass"
+    }
+  ],
+  "start": {
+    "bng": [
+      347197.0,
+      671903.8
+    ],
+    "heading": 283
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: UK Airfield Guide gives 10/28 grass 380, private. Nothing found on circuits or procedures."
+}

@@ -1,0 +1,41 @@
+{
+  "id": "east-fortune-east",
+  "name": "East Fortune East",
+  "lat": 56.002822,
+  "lon": -2.708713,
+  "runways": [
+    {
+      "name": "06/24",
+      "widthM": 18,
+      "confirmed": false,
+      "endsBng": [
+        [
+          355684.9,
+          678993.9
+        ],
+        [
+          356119.9,
+          679229.9
+        ]
+      ],
+      "surface": "hard",
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "06": "right",
+          "24": "left"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      356102.3,
+      679220.4
+    ],
+    "heading": 242
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: nothing published. The East Fortune plate asks pilots not to overfly the motorcycle racing at the east end of the old airfield on race days."
+}

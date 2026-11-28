@@ -1,0 +1,731 @@
+# Flexwing sim
+
+A flexwing (weight-shift microlight) simulator that runs in a browser: flat on a
+Mac screen, or in VR in a Quest 3's own browser. The aim is to get to know an
+airfield before flying there for real.
+
+This is the first milestone: real ground and photos around Oxenhope, a basic
+P&M QuikR flight model, and the headset's controllers standing in for the bar.
+
+## Run it on the Mac
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+Keys: arrows move the bar (down = push out, nose up), W/S engine rpm up/down
+(Shift for faster), Z/X steer on
+the ground, B brake, R back to the runway, 1/2/3… start from each runway end, O runway outlines, drag the mouse to look around.
+
+## Run it in the Quest 3
+
+The headset's browser only allows VR on https pages, so there is a second
+server for it:
+
+```bash
+npm run dev:quest
+```
+
+It prints a "Network" address such as `https://192.168.x.x:5174`. With the Mac
+and the headset on the same Wi-Fi, type that address into the Quest's browser.
+The certificate is home-made, so the browser warns once: choose Advanced, then
+Proceed. Then press **Enter VR**.
+
+In the headset:
+
+- **Taking the bar:** turn your hands palm down, as on a bar, and you have hold
+  of it. Turn them thumbs up and you have let go. Squeezing a grip button also
+  holds it. A short buzz marks each change.
+- The bar has one neutral place. Taking hold does not move it: it then moves by
+  as much as your hands do, so reach for it where you see it. With one hand on
+  it the other is free.
+- Let go with both hands and the bar springs back to neutral and the aircraft
+  flies hands-off, which is how to see what speed and climb a given rpm gives.
+- **A** or **X** recentres the view. Pressed while holding the bar, it also
+  makes where your hands are the bar's neutral place.
+- The radio's screen on the panel shows what the sim is reading from the bar,
+  for example "40% BACK" or "HANDS OFF".
+- Pull the bar in to speed up, push out to slow down; move it left to roll right.
+- Right stick up/down: hand throttle. Right trigger: foot throttle.
+- Left stick: nosewheel steering. Left trigger: brake.
+- **B** or **Y**: back to the runway.
+
+The headset draws for sharpness, so the instruments can be read from the seat.
+If it struggles, add `?sharp=1&foveation=1` to the address to trade sharpness
+for speed.
+
+Add `?crew=2` to the address to fly two up at maximum weight (the default is one
+person on board). Add `?q=high` for the full-detail scenery in the headset, or
+`?q=low` on the Mac to see what the headset gets. `?wind=250/5` sets the wind
+(from 250° at 5 knots).
+
+## Scenery packs
+
+Each airfield is a "pack" baked ahead of time from open data. The sim offers
+every pack that has been baked in the **Airfield** list at the top of the help
+panel, and remembers the one you flew last.
+
+### Adding an airfield
+
+```bash
+uv run tools/add_airfield.py darley-moor "Darley Moor" 52.9693 -1.74868
+uv run tools/bake.py airfields/darley-moor.json
+uv run tools/bake_objects.py airfields/darley-moor.json
+```
+
+1. `add_airfield.py` takes a short id, the name and a position anywhere on the
+   airfield. It looks the runways up on OpenStreetMap and writes
+   `airfields/<id>.json`. Those runways are marked as not checked: small strips
+   are often mapped a little out, so look at them on the map page afterwards.
+2. `bake.py` downloads the ground heights and photos and writes
+   `public/scenery/<id>/`. Allow five to ten minutes; downloads are kept in
+   `cache/`, so a second run is quick. It works out for itself which country's
+   LIDAR covers the airfield. If the English service is not answering it stops
+   instead of guessing; `--heights ea` (or `scot`, or `none`) tells it outright.
+3. `bake_objects.py` adds trees and buildings, wherever England's or Scotland's
+   LIDAR covers the airfield.
+
+A pack is four nested squares centred on the airfield: 1 km across with a 2 m
+grid, then 4 km, 16 km and 65 km, each four times coarser. Each has a height
+grid and one photo. A pack is about 25 MB.
+
+- **Ground heights in England:** Environment Agency LIDAR Composite DTM, 1 m,
+  Open Government Licence v3.0.
+- **Ground heights in Scotland:** Scottish Government LIDAR, 50 cm or 1 m, Open
+  Government Licence v3.0, for the two inner squares wherever it has been
+  flown. It does not cover the whole country.
+- **Everywhere else, and under any gaps:** Copernicus GLO-30, a 30 m model of
+  the whole world. It is coarse and it sees treetops and roofs rather than the
+  ground, so slopes on a strip that relies on it are only approximate. The bake
+  says what share of each square came from it.
+- **Photos:** Esri World Imagery. Fine for trying things out privately, but the
+  tiles are not licensed for redistribution: **replace this with a keyed
+  imagery service before putting the sim anywhere public.** The pack folder and
+  the download cache are kept out of git for the same reason.
+
+### Where the rings meet
+
+Each ring's outer edge is eased into the heights of the next ring out, so the
+ground is continuous where they meet. It matters most in Scotland, where the
+4 km ring is LIDAR (bare ground) and the 16 km ring is the 30 m worldwide
+model, which includes treetops and roofs: before this the two differed by up
+to 12 m, which showed as a cliff 2 km from the airfield. The photo also gets
+coarser there (4 m a pixel beyond 2 km, 1 m inside); that is by design, to
+keep the headset's memory for the airfield itself.
+
+`--heights-only` rebuilds a pack's heights and leaves its photos alone.
+
+### Trees and buildings
+
+```bash
+uv run tools/bake_objects.py airfields/oxenhope.json
+```
+
+Run this after the main bake. It finds trees and buildings in the 4 km square
+round the airfield and adds `trees.bin` and `buildings.json` to the pack. In
+England it uses two more Environment Agency 1 m surveys, as below. Scotland has
+a single surface survey that sees roofs and treetops alike, so there it tells
+them apart by texture: a roof is smooth from one metre to the next, a tree is
+not. That is a little less reliable than the English method.
+
+- **Buildings** come from the "last return" surface survey, which sees roofs
+  and walls but looks straight through bare trees. Each solid blob becomes a
+  box, with a pitched roof where the heights show one, coloured from the
+  aerial photo. Static caravans come out as small boxes.
+- **Trees** come from the Vegetation Object Model, which gives the height of
+  trees and bushes. Each high point becomes a tree of that height, tinted
+  from the photo.
+
+- **Outlines from OpenStreetMap**, where it has them, take the place of the
+  LIDAR blobs: they are drawn by hand and are a better shape. Each one's
+  height is the surface survey inside the outline less the surface just
+  outside it. This also rescues big sheds and hangars in Scotland, where the
+  ground survey has them left in as raised ground, so that by height above
+  "ground" they were not there at all (East Fortune's museum hangars and the
+  airfield's own were missing for that reason). The outlines are fetched once
+  and kept in `cache/osm/<id>.json`; the public servers are often busy, and
+  if none answers the bake carries on with LIDAR alone. So far only East
+  Fortune has been rebuilt this way.
+- **Wind turbines and aircraft on show** also come from OpenStreetMap, into
+  `features.json`, and `src/features.ts` draws them. A turbine's height is
+  read from the surface survey where that covers it (25 m to the hub is
+  assumed where it does not), and it turns to face the wind and spins with
+  it. An aircraft is built from its outline on the map: the outline as a slab
+  for wings and tail, a body, a fin and three legs, a few hundred triangles.
+  East Fortune has four turbines and, outside the National Museum of Flight,
+  the Comet and the Vulcan (Concorde is indoors). Nothing else is drawn where
+  one of these stands: the survey sees a turbine's tower as a tree and a
+  parked aircraft as a shed with a tree for a fin.
+
+Add `--debug` to also write `cache/objects-<id>.jpg`: the photo with every
+building and tree it found drawn on top. Add `?objects=0` to the sim's address
+to fly without them.
+
+To add an airfield, copy `airfields/oxenhope.json`, change the position, and
+run both bakes. Then set the runways on the map page.
+
+## The map page
+
+With `npm run dev` running, open http://localhost:5173/map.html (add
+`?airfield=<id>` for another pack). It has three tools; **Save** stores
+everything from all three.
+
+**Runways**
+
+- **Add a runway** puts a new strip in the middle of the view. Pick a runway
+  from the list, or by clicking one of its ends on the map, to edit it.
+- Click the map to place each end of the chosen runway, or drag the ends.
+- The panel shows its length, both directions, the ground height at each end
+  and the gradient between them, all read from the LIDAR.
+- Choose which runway end the sim starts from.
+
+**Windsock**
+
+- Click the map where the windsock stands; drag it to adjust. Set the pole
+  height in the panel.
+- In the sim it swings to the wind and fills out as the wind rises: limp in a
+  calm, straight out at 15 knots. Set the wind with `?wind=250/8` on the sim's
+  address.
+
+**Walls & fences**
+
+- Press **Wall**, **Fence** or **Hedge**, click along its line in the photo,
+  then press **Finish** (or Enter). Backspace removes the last point.
+- Pick one from the list to change its type or height, add more points, or
+  remove it. Drag any point to move it.
+- They follow the ground in the sim. They are for looking at: you can still
+  taxi or fly through them.
+
+Saving updates the pack and `airfields/<id>.json`, so a re-bake keeps it.
+Reload the sim to pick up the change.
+
+In the sim every runway is outlined in white on the ground (**O** hides the
+outlines), and the number keys start you from each runway end in turn: 1 and 2
+are the first runway's two ends, 3 and 4 the second's.
+
+## The aircraft
+
+`src/sim/aircraft.ts` holds the QuikR's figures. The engine is described by rpm,
+as the pilot reads it: 1,800 at idle, 5,800 flat out. One figure comes from the
+real aircraft: one up, it flies level and hands-off at 75 mph with 3,300 rpm,
+and the thrust curve is fitted so the sim does exactly that at 1,500 ft. A
+few hundred rpm more or less gives a gentle climb or descent at the same
+speed. Two up, the same trim flies faster (about 83 mph) and needs more rpm.
+
+Full-throttle thrust and drag are fitted to a SkyDemon track of a real flight:
+
+- **Take-off, bumpy-field style.** Bar fully forward from the start, so it
+  unsticks at minimum speed: about 5 seconds after first moving one up, about
+  6 with a passenger. Then the bar is eased back to build speed just above the
+  ground, reaching nearly 60 mph by 9 seconds, before climbing away. The checks
+  fly this on the real slope of runway 11, which drops nearly 3% over its
+  first 20 m.
+- **Climb** of 1,100 to 1,250 ft/min at about 64 mph at full throttle.
+- **Descent** with the throttle closed and the bar let go: 72 mph, a few mph
+  under the 75 mph trim, coming down at about 600 ft/min. That is what its
+  pilot sees, and the GPS track agrees: its one real descent was 4% slower
+  through the air than level flight. 650 ft/min, the most he has seen, comes
+  at about 75 mph. A little slower it comes down more gently (about 490 ft/min
+  at 60 mph, the best glide, about 11:1). Slower than that the wing drags
+  hard and it comes down faster again: about 520 ft/min at 52 mph, 690 at 42,
+  and over 1,000 in the mush with the bar on the front strut. Those slow-end
+  figures are fitted to the flare feeling right, not measured.
+- **Brake:** stops it from 70 mph in about 5 seconds on dry grass.
+- **The bar and speed.** Pushing out, equal movements of the bar give equal
+  changes of speed. With the throttle closed: neutral is 72 mph, a quarter
+  out about 62, half out 52, three-quarters 42, and fully out about 36, in the
+  mush just past the stall. Easing the bar a third of the way out slows the
+  descent from 600 ft/min to almost nothing for a few seconds, without turning
+  it into a climb; the speed is under 65 mph in about 5 seconds, and it then
+  carries on down at about 480 ft/min. A hard shove still balloons, as it
+  would.
+- **The flare.** The landing it is fitted to: throttle closed, round out,
+  then the bar slowly forward as the speed goes, to touch as slowly as it will
+  fly with the bar on the front strut. Held off like that it floats for three
+  or four seconds from 58 mph and touches at about 38 mph. Three things make
+  that work. The wing drags hard when slow with the throttle closed (above),
+  so the speed goes in seconds. The wing follows the bar in half a second.
+  And a push counts for less the further out the bar already is: the real bar
+  pushes back harder the faster you are going for where it is, so nobody
+  gets it to the strut at 55 mph, but hands in a headset feel nothing and
+  can. Pushed to the strut over six seconds with no correcting it settles on
+  at 34 mph; over three seconds it balloons 7 ft and arrives heavily (it used
+  to go up 27 ft and break the undercarriage). Steady flight is unchanged by
+  this, so the speeds for each bar position above still hold. The slow-speed
+  drag fades out as the engine drives, because on full throttle the real
+  aircraft gathers speed too quickly after take-off to have it; that is a
+  fit to two things seen, not something measured.
+- **Pulling in** adds a little speed and a lot of descent. The wing is draggy
+  with the bar in past trim, as a flexwing's is. With the throttle closed,
+  10 cm back is about 75 mph and 660 ft/min; the bar on the chest is about
+  85 mph and 1,230 ft/min, about 1 in 6. That is what gets it down onto East
+  Fortune's runway 11 from a final turn at 200 ft: 200 ft to the flare takes
+  about 250 m in a calm. On full throttle the bar on the chest gives about
+  95 mph, holding level. The pull is also progressive, to stand in for the bar
+  getting heavy, which the headset cannot give.
+
+### Crosswind
+
+A wind across the runway now does what it does to a flexwing
+(`test/crosswind.test.ts` has the figures):
+
+- **On the take-off roll it gets under the into-wind wing and lifts it.** Hold
+  that wing down with the bar (wind from the left: bar to the right, which
+  rolls left). Hands off, 5 kt across tilts the wing about 4°, 10 kt about 9°,
+  and at 15 kt the tip goes on the ground, which ends the flight. Held down
+  with half the bar's travel, 15 kt across is manageable. Too much bar the
+  other way in a light wind digs the other tip in.
+- **The nose swings into wind** as the wing takes the weight off the wheels:
+  about 7° by lift-off in 8 kt across if it is not steered straight.
+- **At lift-off the nose weathercocks** into wind over the next second, and
+  the path over the ground carries straight on down the runway: 18° of crab in
+  10 kt across.
+- **In the air** it drifts with the wind, as it always did, so tracking the
+  runway on final means pointing into wind.
+- **At touchdown** it arrives crabbed. The tyres take hold and the trike
+  swings round to the way it is going, as a flexwing does, and runs on down
+  the runway. The sideways slide as the wheels touch is the crosswind; the
+  landing grade notes it, and over about 19 kt of it rolls the aircraft over.
+- **On the roll-out** the wind is under the wing again: keep it down.
+
+On its wheels the cockpit leans by half the wing's tilt, as a cue, and the
+read-out on the page says how much wind is across and warns when the wing is
+coming up. 15 kt is taken as the QuikR's crosswind limit, from memory of the
+handbook. There is still no gusting, no turbulence and no wind gradient.
+
+### Landings are graded
+
+As the wheels meet the ground the sim says how it went, on the page and on the
+moving map (`src/sim/landing.ts`). The grade goes mostly by the rate of
+descent at that moment, against what a microlight's undercarriage is built to
+take, about 415 ft/min:
+
+| Grade | Rate of descent at touchdown |
+|---|---|
+| Gentle | under 120 ft/min |
+| Good | 120 to 235 |
+| Firm | 235 to 330 |
+| Heavy | 330 to 415 |
+| Damaging | 415 to 590: more than it is built for |
+| Crash | over 590: the undercarriage gives way |
+
+It also gives the airspeed and ground speed, where on the runway you came down
+(how far in, how far off the middle, how much is left), and remarks on a
+touchdown that was fast, banked, bounced, short, long or off the runway. A
+bounce or a wing well down marks the grade down. Drift sideways is only marked
+down from about 8 kt of wind across, since a flexwing lands pointing the way
+it flies and the pilot cannot fly the drift off.
+
+**Ground effect** is in: close to the ground the wing drags less for the lift
+it makes and lifts a little more. A flexwing's wing sits high above its
+wheels, so it gets less of it than a low-wing aeroplane: about 14% off the
+drag due to lift with the wheels on the ground, 5% at 5 ft, nothing by 15 ft.
+It is enough to feel as a little float in the flare.
+
+### Runway surfaces
+
+Each runway is hard, short grass (mown to 1 or 2 cm), long grass (2 to 7 cm)
+or sand (the firm, damp sand of a beach at low tide), set on the map page. `src/sim/surface.ts` turns that into how freely the
+wheels roll and how well the brake grips; off the runway it is long grass.
+`?wet=1` makes everything wet. The HUD says what the wheels are on.
+
+| | Take-off roll, one up | Stop from 50 mph, braking |
+|---|---|---|
+| Hard, dry | 40 m | 37 m |
+| Short grass, dry | 41 m | 41 m |
+| Long grass, dry | 42 m | 40 m |
+| Hard, wet | 40 m | 49 m |
+| Short grass, wet | 41 m | 73 m |
+| Long grass, wet | 42 m | 69 m |
+| Firm sand | 37 m | 44 m |
+
+The sand figures are a guess: a little heavier to roll on than mown grass and
+nearly as good to brake on. `?wet=1` makes it soft, wet sand, which drags and
+gives.
+
+The figures are judgement, set against the 5-second stop above and the surface
+factors taught on the BMAA Strip Skills course (kept in `reference/`, out of
+git): grass adds 20 to 25% to the take-off distance and wet grass 35% to the
+landing distance. Those are planning factors for aircraft in general. The wet
+grass stop here is about 75% longer on the ground, which is close to 35% on
+the whole landing from 50 ft. Grass costs the QuikR much less than 20% on
+take-off, because one up it has a great deal of thrust for its weight.
+
+On full throttle it behaves as the real one does. Let go of a pushed-out bar
+and the nose eases down as the speed builds to 75 mph, climbing all the while;
+it does not dive. Pull the bar right back and it runs to about 95 mph, holding
+level. At cruise rpm, the bar right back gives about 90 mph and a steep
+descent. Under power the trike sits nose-up, because the engine pushes the
+trike forward under the wing; with the throttle closed it hangs nose-down.
+
+Hands-off, it settles by itself after a nudge, because the trike hanging
+under the wing acts as a pendulum. Still first guesses, waiting for real
+numbers: the stall, and the rpm below which the prop gives no push (2,200
+here). Full throttle is 5,800 rpm, for take-off only; the rpm read-out turns
+amber above 5,400, the most the engine should hold for longer.
+
+### Reading a real flight
+
+```bash
+uv run tools/track_report.py tracks/2026-11-21-oxenhope.gpx
+```
+
+Give it a GPX track, such as a SkyDemon flight log, and it prints the wind it
+estimates, the best climbs and steepest descents with the airspeed at the
+time, how the speed built up on take-off, and a timeline. A GPS track only knows speed over the
+ground, so airspeeds come from removing the estimated wind and are good to a
+few mph. Tracks live in `tracks/`, which is kept out of git.
+
+### What the aircraft looks like
+
+`src/trike.ts` builds the QuikR from measurements, not from a model file: the
+strutted wing with no kingpost, the control frame and base bar, the two wing
+struts, front strut and mast, the pod with its screen, seats, wheels in spats,
+the engine and a turning propeller. It is about 13,000 triangles, a small
+fraction of what the scenery uses.
+
+The wing, control frame and wing struts are one rigid piece that swings about
+the hang point, as on the real aircraft: pull the bar in and the whole wing
+noses down; move the bar left and the wing banks right. The nose wheel turns
+with the steering and the hand throttle lever moves with the rpm.
+
+The sail and pod colours are a guess (white with a blue leading edge and tips,
+blue pod); the dimensions are from published figures and proportion, not from
+measuring a real one.
+
+### The shadow
+
+`src/shadow.ts` lays the aircraft's shadow on the ground: a dark shape of the
+wing and trike seen from above, where the sun would throw it, turned with the
+aircraft and tilted to the slope. With the sun where the sim has it (about 40°
+up, in the south-west), the shadow is 1.2 m to the north-east for every metre
+of height, and slides in under the wheels as they touch: the best cue there
+is for the last few feet. It fades with height and is gone by about 1,000 ft.
+It falls on the ground only, not on trees or buildings, and nothing else
+casts one. `?shadow=0` leaves it off.
+
+### The moving map
+
+`src/tablet.ts` puts a tablet on the dash, to the right of the front strut and
+above the dials. It shows the airfield's own aerial photos turned so the way
+you are heading is up, with:
+
+- the runways and their numbers, and a dashed ring at a round distance;
+- a white line for where the nose points and a green one for where you are
+  actually going over the ground, so drift in a crosswind shows;
+- a blue trail of where you have been, and a magenta line back to the airfield;
+- ground speed, altitude, track, and the distance and bearing home;
+- a band under the heading saying which guidance is drawn in the sky: a
+  circuit, an overhead join, or "GUIDANCE OFF". Once you are on the line it
+  names the leg you are flying on a bright tab; on the way in to an overhead
+  join it gives the distance to the overhead.
+
+The ground (photos, runways, the guidance line, the trail) is drawn north-up
+on a sheet bigger than the screen, from small copies of the photos made when
+the tablet is built (1 m a pixel for the airfield's own square, coarser
+beyond). The graphics chip slides and turns that sheet under the screen every
+frame, so the map moves smoothly, and the sheet is redrawn only when the
+aircraft nears its edge, the zoom changes, or every few seconds to add trail.
+The lettering, figures and aircraft symbol are a see-through layer over it,
+redrawn ten times a second. (Redrawing the photo turned to the heading four
+times a second made its fine detail flicker and the map move in jerks; and
+drawing from the full-size photos made the whole headset view stutter.)
+
+`[` and `]` show more or less ground (1.5 km to 48 km across); in the headset
+push the left stick back or forward. `?map=0` leaves the tablet off. It is not
+an aviation chart: there is no airspace on it.
+
+### Circuits
+
+`src/circuit.ts` works out each runway's circuit: along the runway and straight
+ahead, a turn across, back parallel to the runway, a turn in, and down the
+approach. `src/circuitMarkers.ts` draws it in the sky as a line with a gate to
+fly through every 250 m and the name of each leg: green where it climbs, white
+where it is level, amber where it comes down. The names are upright boards that
+turn to face the aircraft, not your eyes, so they hold still when you look
+around in the headset. The moving map shows the same
+circuit as a dashed line.
+
+- It starts on the circuit for the runway you start from. **C** steps through
+  each runway direction and then to none; in the headset, press the left stick
+  in. The choice of on or off is remembered.
+- Each runway's circuit height, and whether it is left- or right-hand for each
+  direction, are set on the map page, which also draws both circuits.
+- Where nothing has been set, the sim assumes left-hand at 1,000 ft above the
+  runway and says "assumed". So far only East Fortune East is set (24
+  left-hand, 06 right-hand, 1,000 ft).
+- The size follows the height: the downwind leg is 1.2 m out for every foot of
+  height, and the circuit reaches 1 m beyond each end of the runway for every
+  foot. The climb is drawn at about 950 ft/min and the descent at about
+  650 ft/min, both at 65 mph. It is a plain rectangle with rounded corners: it
+  does not yet bend round villages or follow a published noise-abatement route.
+
+### An airfield's own circuits
+
+Some airfields publish circuits that are not plain rectangles, drawn to keep
+clear of houses. Those go in the airfield's file as `patterns`, one for each
+landing direction: the runway number, left- or right-hand, the height, and the
+corners of the circuit over the ground in the order flown (`cornersBng`, in
+National Grid metres). `tools/bake.py` copies them into the pack, and the sim
+and the map page then use them in place of the rectangle. A pattern can also
+say `finalTurnMinFt` (the circuit stays up until the turn onto final is done,
+and lands further down the runway if the final is too short to lose the
+height) and `overheadJoin: false` (the textbook overhead join is not offered).
+
+East Fortune's four flexwing circuits are set this way, from Pooley's circuit
+diagram: 25 and 29 left-hand, 07 and 11 right-hand, all south of the runways,
+at 500 ft, with the turn onto final for 11 not below 200 ft. The join is
+overhead at 1,500 ft, then down on the dead side to the north. That last rule
+leaves only about 180 m of final, so the sim's line touches down half-way
+along the runway and is still about 1 in 6, steeper than the aircraft glides.
+There is no drawing tool for patterns yet: the corners are typed in.
+
+### An airfield's own joining height
+
+`overheadJoinFt` in an airfield's file sets the height an overhead join
+arrives at, where the airfield gives one; otherwise it is 1,000 ft above the
+circuit. Troutbeck has it: overhead at 1,500 ft for an 800 ft circuit, with
+04 and 36 right-hand and 22 and 18 left-hand, from the Flexwing Adventurers'
+briefing sheet.
+
+### A dead side with something in the way
+
+`deadsideMaxM` in an airfield's file limits how far out from the runway the
+descent from the overhead may go. The height is then lost going round an oval
+between that limit and the runway, turning the same way as the circuit, as
+many times as it takes. East Fortune has it: the join is overhead at 1,500 ft
+and the dead side is the strip between runway 11/29 and the railway, about
+750 m to the north, so the descent is kept within 600 m and goes once round.
+
+### The overhead join
+
+**J** (in the headset, press the right stick in) changes the guidance for the
+chosen runway direction between its circuit and the standard overhead join
+into it. The join is drawn the same way, in three parts:
+
+- **Overhead**, in violet: a circle over the airfield 1,000 ft above circuit
+  height, turning the same way as the circuit, with a large sign above it
+  ("OVERHEAD JOIN · RUNWAY 29 LEFT-HAND") that can be read from a few miles
+  out. The circle passes over the start of the runway heading for the dead
+  side, so wherever you arrive from you can pick it up and follow it round.
+- **Descend deadside**, in amber: from over the start of the runway, out on
+  the side away from the circuit, round and back, coming down to circuit
+  height at about 570 ft/min. For a 1,000 ft descent it goes about 1.4 km out.
+- **Crosswind join**, in white: level at circuit height across the far
+  (upwind) end of the runway and on to the downwind leg. Downwind, base and
+  final are then the same as the circuit's.
+
+The choice is remembered. Like the circuits, it is the textbook pattern for a
+left-hand circuit at 1,000 ft unless the runway has been told otherwise, and
+it takes no account of a field's own joining rules: some airfields do not
+allow overhead joins at all.
+
+### Radio calls
+
+The call for each leg is prompted in two places.
+
+- **In the sky**, each leg's sign has one small line under the leg's name with
+  the key words of the call made there: "downwind, runway 29, to land", "base
+  leg", "final, runway 29, to land". The station and the callsign are left
+  out to keep it short. It is always there, so you can look across the
+  circuit and see what is coming. The climb-out sign carries the call made
+  before rolling. Nothing is given for the turn crosswind after take-off,
+  because nothing is said there.
+- **On the moving map**, the call comes up in full at the foot of the map as
+  its leg begins, with the frequency, and goes after 12 seconds. On the ground
+  before the first take-off it shows the departure call; after landing, once
+  slowed down, "runway vacated". On the way in to an overhead join the first
+  call comes up on coming within 3 nm of the overhead.
+
+(The full calls were first put on the signs in the sky. They made the signs
+big enough to get in the way of flying.)
+
+The wording follows the UK Radiotelephony Manual (CAP 413) for the two kinds
+of airfield a microlight mostly uses (`src/radio.ts`, `test/radio.test.ts`):
+
+- **An air/ground station** ("East Fortune Radio"): the first call has the
+  station's name and the full callsign; after that each call starts with the
+  short callsign ("G-CD, downwind, runway 29, to land").
+- **Nobody on the ground** ("Troutbeck Traffic"): every call is a broadcast to
+  other aircraft and starts with the place and the full callsign.
+
+A right-hand circuit is said ("downwind right-hand"); a left-hand one is not.
+An airfield's station and frequency are the `radio` entry in
+`airfields/<id>.json`, taken from its own published details. An airfield with
+none recorded is taken as "<name> Traffic" on SafetyCom, 135.480. The calls
+are a prompt for practising, not the airfield's briefing: check the frequency
+before going.
+
+The callsign is typed into the **Callsign** box on the page, top right, and is
+remembered for next time; it also goes on the placard on the instrument panel.
+Until one is typed it is G-ABCD, the made-up callsign the manual uses in its
+examples. `?callsign=G-MZZZ` in the address sets it too, and `?calls=0` leaves
+the calls off.
+
+### The instrument panel
+
+`src/dashboard.ts` lays the panel out from a photo of the real one: the blue
+panel with its stem, airspeed, vertical speed and altimeter along the top,
+fuel and oil pressure at the sides, then coolant temperature, exhaust
+temperature, the trim indicator, the Rotax rev counter and oil temperature,
+with the switches, transponder head and handheld radio below.
+
+- **Live:** airspeed (mph), vertical speed, altimeter and rpm.
+- **Plausible, not measured:** oil pressure and the temperatures follow how
+  hard the engine is working. Fuel sits at three-quarters.
+- **Not live:** the trim indicator and the switches.
+- The radio's screen also shows what the sim is reading from the bar, since
+  the headset shows that nowhere else.
+
+## Tests
+
+```bash
+npm test
+```
+
+Checks the flight model's numbers: level flight at 3,300 rpm, settling hands-off,
+the bar-forward take-off, climb, what the bar does on full throttle, glide, stall,
+turning, and how a sloping runway changes the take-off and landing roll.
+
+## Layout
+
+- `src/sim/` flight model, `src/sim/surface.ts` for what the wheels are on, and `src/sim/landing.ts` for grading landings. No graphics, so it can later run as its own program on the Mac.
+- `src/scenery.ts` loads a pack and answers "how high is the ground here?"
+- `src/controls.ts` keyboard and VR controllers to bar, throttle, steering, brake.
+- `src/bar.ts` hand positions to bar input, for the headset.
+- `src/trike.ts` the aircraft you see from the seat: wing, control frame, pod, wheels, engine. `src/trikeParts.ts` has the shapes it is built from.
+- `src/dashboard.ts` the instrument panel; `src/tablet.ts` the moving map on the dash; `src/shadow.ts` the aircraft's shadow.
+- `src/circuit.ts` each runway's circuit and overhead join; `src/circuitMarkers.ts` draws them in the sky.
+- `src/googleGround.ts` Google's 3D tiles as the ground you see (see below).
+- `src/objects.ts` windsocks, walls, fences and hedges.
+- `src/landscape.ts` trees and buildings; `src/features.ts` wind turbines and aircraft on show.
+- `src/main.ts` ties it together.
+- `map.html`, `src/map.ts` the map page; `vite.config.ts` holds the small save endpoint it uses.
+- `test/` flight model checks.
+- `tools/add_airfield.py` starts a new airfield from OpenStreetMap; `tools/bake.py` builds its scenery pack; `tools/bake_objects.py` adds trees and buildings.
+- `tools/google_3d_check.py` says whether Google has real 3D at a place (see below).
+
+## Google's 3D tiles
+
+Google publishes photographed 3D models of towns and cities ("Photorealistic 3D
+Tiles"). The **Ground** list at the top of the panel, or **G**, changes what
+you see between the sim's own scenery and Google's, streamed as you fly. The
+choice is remembered (`?ground=google` or `?ground=own` also sets it). There
+is no control for it inside the headset: choose it on the page before going
+into VR.
+
+- Only the look changes. The wheels, the altimeter and "above ground" still
+  use the sim's own LIDAR heights. The sim's own ground stays on show until
+  Google's has arrived.
+- The sim's own trees and buildings stay, except where Google's ground
+  already has them standing up from it. Each 512 m square of them is checked
+  when you come within 1.5 km: if Google's surface is well above the sim's
+  ground at most of a few of its trees or buildings, Google has modelled
+  them and the square is hidden. So open country and small airfields, where
+  Google has only a flat photo, keep the sim's buildings and trees, and
+  towns do not get two of everything. Wind turbines and aircraft on show
+  always stay.
+- Google's ground is placed by the airfield's latitude and longitude, turned
+  to National Grid north, scaled to the grid, and then raised or lowered
+  until it meets the sim's ground at the middle of the first runway. A coarse
+  tile gives a rough first fit; the first fine tile there (the size Google
+  shows from circuit height and below) sets it exactly, and once two fine
+  readings agree it is locked and never moved again. It used to keep
+  following whichever tile was showing, and as tiles differ by a metre or so
+  the whole ground heaved up and down, most of all sitting on the runway.
+  (A pack's `centreLatLon` is the position of its `airfield` point, not of
+  its centre; treating it as the centre put Google's ground 270 m out at
+  Troutbeck.)
+- On and near the ground the view rides on Google's surface. Matched at the
+  middle of the runway, Google's ground still differs from the sim's by a
+  metre or so elsewhere along it (1.1 m at the end of the beach at Carradale
+  Bay), which would bury the wheels or leave your eyes at sand level. So the
+  view is raised or lowered by the difference under the aircraft, eased in
+  over the last 200 ft of a descent. Only the view moves; the wheels, the
+  altimeter and the world do not.
+- Tiles are chosen for each eye of the headset separately, and kept loaded
+  for about 100° either side of where you are looking, out to 8 km and at
+  half the detail, so that turning your head does not show them arriving.
+  They still sharpen as you get closer.
+- In a headset new tiles simply appear; on the page they dissolve in
+  (`?dissolve=1` or `0` forces either). The dissolve is a speckle that lets
+  what is behind show through, and in the headset it shimmered and let the
+  sky's haze show through the far ground.
+- The moving map's credit line starts with the tile memory in use, for
+  example "219/600 MB", since that is the only read-out you can see in the
+  headset.
+- A headset has little memory to spare, and running out crashes its browser.
+  So there, with Google's ground chosen, the sim's own photos are loaded at
+  half size (they are only wanted for the moving map) and let go once
+  Google's ground has taken over; going back to the sim's own ground reloads
+  the page. Changing airfield hands the graphics memory back first.
+- The tiles may take 500 MB in a headset and 1,200 MB on the page
+  (`?tilesmb=` changes it). The library's own 400 MB filled within half a
+  minute, and once it is full nothing new sharpens: wherever you fly next
+  stays blurred, with coarse ground that is metres out in height. If it does
+  fill, the read-out says "MEMORY FULL" and so does the credit line on the
+  moving map.
+- Wind turbines, aircraft on show, and the trees and buildings that stay are
+  stood on Google's ground, which sits a metre or two off the sim's here and
+  there. A rough reading places them at first; the first reading from fine
+  tiles settles each for good.
+- Google's world is a globe and the sim's is flat, so away from the airfield
+  Google's ground falls away below where the wheels would touch: about 2 m at
+  5 km, 8 m at 10 km and 30 m at 20 km. Fine for flying over; do not trust it
+  for landing out.
+- It needs a key in `.env.local` (`VITE_GOOGLE_TILES_KEY`, kept out of git),
+  restricted in the Google Cloud console to the Map Tiles service only.
+  Without one the choice is greyed out. Each time Google's ground is switched
+  on, or the page reloads with it on, counts as one session; the first 1,000
+  a month are free.
+- Google's terms do not allow the tiles to be stored, so they are only ever
+  streamed, never baked into a scenery pack, and Google's name and the
+  copyright line it sends stay on show at the foot of the page and on the
+  moving map.
+- The key is sent to the browser, so anyone who can open the page can read
+  it. That is fine on your own network; it would need locking to a web
+  address before the sim is hosted anywhere public.
+- `src/googleGround.ts` does this with the `3d-tiles-renderer` library; the
+  decoder it needs is in `public/draco/`.
+
+Coverage is patchy, so check a new airfield before counting on it:
+
+```bash
+python3 tools/google_3d_check.py "Oxenhope airfield" 53.8128 -1.932 300
+```
+
+The last figure is the ground's height above sea level in metres. Checked on
+26 November 2026: Oxenhope airfield is bare ground with a photo on it (so the
+LIDAR scenery here is better), while Haworth, Keighley and Leeds have real 3D.
+
+## Not done yet
+
+- The flight model is a simple one: a point with a bank angle. The two-body weight-shift model is next.
+- Trees and buildings are plain shapes: lumpy crowns and boxes. Walls, fences and hedges exist only where drawn by hand on the map page.
+- Nothing stops you taxiing or flying through a wall, tree or building.
+- In the headset there is no way yet to choose which runway end to start from; it uses the one saved on the map page.
+- A slope across the runway is not felt, only the slope along it.
+- The aircraft has no pilot's body, casts no shadow, and its colours are a guess.
+- Real bar and pedals, SkyDemon output, radio practice, multiplayer.
+
+## Licence
+
+The code is under the MIT licence: see `LICENSE`.
+
+Not covered by it, and not in this repository:
+
+- **Scenery.** The aerial photos, terrain and building data are fetched and
+  baked on your own machine by `tools/bake.py` and stay there. Each source has
+  its own terms (Esri World Imagery, the Environment Agency and Scottish
+  Government LIDAR, Copernicus, OpenStreetMap); the sim shows their credits.
+  Do not republish baked packs.
+- **Google's 3D tiles** need your own key and are used under Google's terms.
+- `public/draco/` is the Draco mesh decoder from three.js, under the Apache
+  2.0 licence.
+
+This is a practice aid for getting to know an airfield. It is not a source of
+aeronautical information: check the airfield's own briefing, plates and
+frequencies before flying.

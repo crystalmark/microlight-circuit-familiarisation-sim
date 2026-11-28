@@ -1,0 +1,24 @@
+{
+  "name": "flexwing-sim",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:quest": "vite --mode quest",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "bake": "uv run tools/bake.py",
+    "test": "node --disable-warning=ExperimentalWarning --test test/"
+  },
+  "dependencies": {
+    "3d-tiles-renderer": "^0.5.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "id": "oxenhope",
+  "name": "Oxenhope",
+  "lat": 53.8128,
+  "lon": -1.932,
+  "elevationFt": 1070,
+  "runways": [
+    {
+      "name": "11/29",
+      "widthM": 15,
+      "confirmed": true,
+      "endsBng": [
+        [
+          404322.8,
+          435335.4
+        ],
+        [
+          404773.4,
+          435181.2
+        ]
+      ],
+      "surface": "long-grass"
+    },
+    {
+      "name": "07/25",
+      "widthM": 15,
+      "confirmed": true,
+      "endsBng": [
+        [
+          404470,
+          435287.1
+        ],
+        [
+          404691.7,
+          435364
+        ]
+      ],
+      "surface": "long-grass"
+    }
+  ],
+  "start": {
+    "bng": [
+      404773.4,
+      435181.2
+    ],
+    "heading": 289
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: no airfield or club website and nothing published on circuits. Third-party listings give 11/29 as 450 to 485 m and the short strip as 06/24, 250 to 325 m; elevation 1,150 ft; stone walls at the ends of 11/29.",
+  "radio": {
+    "station": "Oxenhope Traffic",
+    "frequency": "135.480"
+  },
+  "radioSource": "SafetyCom confirmed by the owner, 28 Nov 2026."
+}

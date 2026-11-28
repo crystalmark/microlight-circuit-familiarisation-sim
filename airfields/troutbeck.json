@@ -1,0 +1,90 @@
+{
+  "id": "troutbeck",
+  "name": "Troutbeck",
+  "lat": 54.64025,
+  "lon": -2.94523,
+  "runways": [
+    {
+      "name": "18/36",
+      "widthM": 12,
+      "confirmed": false,
+      "endsBng": [
+        [
+          338945.4,
+          527781.8
+        ],
+        [
+          339019.5,
+          527408.5
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "36": "right",
+          "18": "left"
+        }
+      }
+    },
+    {
+      "name": "04/22",
+      "widthM": 12,
+      "confirmed": false,
+      "endsBng": [
+        [
+          339010.0,
+          527459.9
+        ],
+        [
+          339114.5,
+          527818.0
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "04": "right",
+          "22": "left"
+        }
+      }
+    },
+    {
+      "name": "09/27",
+      "widthM": 12,
+      "confirmed": false,
+      "endsBng": [
+        [
+          338953.3,
+          527726.9
+        ],
+        [
+          339120.1,
+          527808.2
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {}
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      339015.6,
+      527428.1
+    ],
+    "heading": 349
+  },
+  "windsocks": [],
+  "barriers": [],
+  "overheadJoinFt": 1500,
+  "circuitSource": "The Flexwing Adventurers' Troutflex 2024 briefing: overhead join at 1,500 ft AAL, circuit height 800 ft AAL, 04 and 36 right-hand, 22 and 18 left-hand, avoid overflying Troutbeck village. Nothing given for 09/27.",
+  "proceduresSource": "Cross-checked on 27 Nov 2026: the Pooleys plate (as reproduced in an AAIB report, 2021) gives 04/22 and 18/36 as 450 x 12 m each (the sim has 373 m and 381 m, from OpenStreetMap) and 09/27 as 200 x 12 m for gyrocopters and STOL aircraft only. Runway 36 climbs at about 3.3% to just past the 04 crossing; conifers beside it. SafetyCom 135.480, strictly PPR. No circuit height or direction is published anywhere found: the sim's come from the Flexwing Adventurers' briefing.",
+  "radio": {
+    "station": "Troutbeck Traffic",
+    "frequency": "135.480"
+  }
+}

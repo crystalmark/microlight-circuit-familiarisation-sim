@@ -1,0 +1,10 @@
+node_modules/
+dist/
+cache/
+public/scenery/
+.venv/
+*.log
+docs/compare/
+tracks/
+reference/
+.env*

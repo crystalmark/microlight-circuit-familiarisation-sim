@@ -1,0 +1,76 @@
+{
+  "id": "glassonby",
+  "name": "Glassonby",
+  "lat": 54.737994,
+  "lon": -2.651861,
+  "runways": [
+    {
+      "name": "18/36",
+      "widthM": 12,
+      "confirmed": false,
+      "endsBng": [
+        [
+          358112.3,
+          538519.2
+        ],
+        [
+          358133.4,
+          538069.7
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "36": "right",
+          "18": "left"
+        }
+      }
+    },
+    {
+      "name": "05/23",
+      "widthM": 12,
+      "confirmed": false,
+      "endsBng": [
+        [
+          357965.1,
+          538165.8
+        ],
+        [
+          358215.1,
+          538410.7
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "23": "left",
+          "05": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      358132.5,
+      538089.7
+    ],
+    "heading": 357
+  },
+  "windsocks": [
+    {
+      "bng": [
+        358104.7,
+        538341.2
+      ],
+      "heightM": 5
+    }
+  ],
+  "barriers": [],
+  "plateSource": "SkyDemon plate for Glassonby Microlight Site (27 Sep 2026), from the owner: 36/18 grass 450 x 12 m, 23/05 grass 350 x 12 m; circuits at 500 ft AAL, 36 right-hand, 18 left-hand, 23 left-hand, 05 right-hand; Glassonby Radio 129.830; 600 ft. Runway lines are OpenStreetMap's, adjusted to the plate's lengths; the windsock is where the plate draws it, by the crossing.",
+  "radio": {
+    "station": "Glassonby Radio",
+    "frequency": "129.830"
+  }
+}

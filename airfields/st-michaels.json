@@ -1,0 +1,71 @@
+{
+  "id": "st-michaels",
+  "name": "St Michaels",
+  "lat": 53.85146,
+  "lon": -2.79223,
+  "runways": [
+    {
+      "name": "18/36",
+      "widthM": 15,
+      "confirmed": false,
+      "endsBng": [
+        [
+          347845.4,
+          439920.4
+        ],
+        [
+          347930.9,
+          439481.4
+        ]
+      ],
+      "surface": "short-grass"
+    },
+    {
+      "name": "04/22",
+      "widthM": 15,
+      "confirmed": false,
+      "endsBng": [
+        [
+          347816.4,
+          439726.3
+        ],
+        [
+          348024.0,
+          440115.9
+        ]
+      ],
+      "surface": "short-grass"
+    },
+    {
+      "name": "15/33",
+      "widthM": 15,
+      "confirmed": false,
+      "endsBng": [
+        [
+          347828.0,
+          439878.3
+        ],
+        [
+          348064.0,
+          439649.3
+        ]
+      ],
+      "surface": "short-grass"
+    }
+  ],
+  "start": {
+    "bng": [
+      347927.1,
+      439501.0
+    ],
+    "heading": 349
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: nothing found on circuits. UK Airfield Guide lists the strips in 2018 as 02/20 (415), 17/35 (470) and 13/31 (340), where the sim calls them 04/22, 18/36 and 15/33; the sim's 15/33 lies 134/314, so 13/31 is probably its right name.",
+  "radio": {
+    "station": "St Michaels Traffic",
+    "frequency": "135.480"
+  },
+  "radioSource": "SafetyCom confirmed by the owner, 28 Nov 2026."
+}

@@ -1,0 +1,71 @@
+{
+  "id": "pilling-sands",
+  "name": "Pilling Sands / Knott End Sands",
+  "lat": 53.9335,
+  "lon": -2.9885,
+  "runways": [
+    {
+      "name": "09/27",
+      "widthM": 30,
+      "surface": "sand",
+      "confirmed": false,
+      "circuit": {
+        "heightFt": 700,
+        "hand": {
+          "27": "right",
+          "09": "left"
+        }
+      },
+      "endsBng": [
+        [
+          334947.7,
+          449050.3
+        ],
+        [
+          335447.7,
+          449050.3
+        ]
+      ]
+    },
+    {
+      "name": "18/36",
+      "widthM": 30,
+      "surface": "sand",
+      "confirmed": false,
+      "circuit": {
+        "heightFt": 700,
+        "hand": {
+          "36": "left",
+          "18": "right"
+        }
+      },
+      "endsBng": [
+        [
+          335197.7,
+          448800.3
+        ],
+        [
+          335197.7,
+          449300.3
+        ]
+      ]
+    }
+  ],
+  "start": {
+    "bng": [
+      335427.7,
+      449050.3
+    ],
+    "heading": 270
+  },
+  "windsocks": [],
+  "barriers": [],
+  "overheadJoinFt": 1200,
+  "runwaySource": "The fly-in landing area on the owner's Pilling Sands / Knott End Sands plate (from the Lancashire Landing pilot briefing, May 2026): N53 56.01 W002 59.31, on the sands in front of Knott End, not at SkyDemon's Pilling Sands marker 3.6 km to the east-north-east. The sand is unmarked: the two 500 m strips, east-west and north-south through that point, are only there to give the sim something to land on and to hang the circuits from.",
+  "circuitSource": "The same plate: join overhead at 1,200 ft, circuit at 700 ft, land into wind. West wind: circuit north of Knott End, right-hand. East: north, left-hand. North: circuit to the west, left-hand, finals following the Wyre. South: west, right-hand, climb-out following the Wyre.",
+  "avoid": "Do not overfly Knott End or Fleetwood. Keep clear of the Cockerham parachute drop zone, 5.7 nm east-north-east. Safetycom 135.480. The sands flood fast on spring tides; sand ridges, holes and people on the beach.",
+  "radio": {
+    "station": "Pilling Sands Traffic",
+    "frequency": "135.480"
+  }
+}

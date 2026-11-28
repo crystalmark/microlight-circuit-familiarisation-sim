@@ -1,0 +1,46 @@
+{
+  "id": "glenforsa",
+  "name": "Glenforsa",
+  "lat": 56.517202,
+  "lon": -5.91401,
+  "runways": [
+    {
+      "name": "07/25",
+      "widthM": 28,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          159013.0,
+          742850.0
+        ],
+        [
+          159723.0,
+          743170.0
+        ]
+      ],
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "07": "left",
+          "25": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      159704.8,
+      743161.8
+    ],
+    "heading": 246
+  },
+  "windsocks": [],
+  "barriers": [],
+  "runwaySource": "Placed by eye from the aerial photo on 27 Nov 2026, as OpenStreetMap was not answering; length from OurAirports. Not checked by a pilot.",
+  "proceduresSource": "Glenforsa Airfield's own page (glenforsa.com/airfield): all circuits over the sea to the north at 800 ft, which for this runway is left-hand on 07 and right-hand on 25; no overhead join is published (for 07, a curved approach from base leg inside the hill); land and taxi on the higher, south side, as the strip falls across its width towards the sea; livestock in winter, geese all year, turbulence on the approach in strong southerlies; 780 x 28 m, 15 ft, radio 120.805 Glenforsa Traffic, PPR essential. Found by web research on 27 Nov 2026; not checked by the owner.",
+  "radio": {
+    "station": "Glenforsa Traffic",
+    "frequency": "120.805"
+  }
+}

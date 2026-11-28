@@ -1,0 +1,46 @@
+{
+  "id": "gigha",
+  "name": "Gigha",
+  "lat": 55.655171,
+  "lon": -5.755033,
+  "runways": [
+    {
+      "name": "07/25",
+      "widthM": 15,
+      "surface": "short-grass",
+      "confirmed": true,
+      "endsBng": [
+        [
+          163543.7,
+          646465.5
+        ],
+        [
+          164200.4,
+          646673.9
+        ]
+      ]
+    }
+  ],
+  "start": {
+    "bng": [
+      164200.4,
+      646673.9
+    ],
+    "heading": 252
+  },
+  "windsocks": [
+    {
+      "bng": [
+        164218.1,
+        646702.5
+      ],
+      "heightM": 5
+    }
+  ],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: the Gigha community page (visitgigha.co.uk/Airstrip) gives the landing area as 400 x 15 m, microlights and aircraft under 600 kg only, no PPR for microlights, parking north-west of the strip. Older sources say about 650 to 700 m, as the sim has (689 m). A flexwing club page gives circuit 1,000 ft, overhead join 2,000 ft and 135.480 Gigha Traffic; no circuit direction found. A 2006 forum thread says the strip slopes down from west to east and has a wet patch.",
+  "radio": {
+    "station": "Gigha Traffic",
+    "frequency": "135.480"
+  }
+}

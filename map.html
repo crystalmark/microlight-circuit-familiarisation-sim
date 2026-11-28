@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Airfield map</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #14181c; color: #e8edf2; font: 14px/1.45 system-ui, sans-serif; }
+      #app { display: grid; grid-template-columns: 1fr 320px; height: 100%; }
+      #map { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+      aside { padding: 18px; overflow-y: auto; border-left: 1px solid #2a3138; background: #1b2026; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #93a1af; margin: 20px 0 8px; }
+      p { margin: 0 0 10px; color: #b9c4cf; }
+      .ends { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      button { font: inherit; color: inherit; background: #2a3138; border: 1px solid #3a434c; border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+      button:hover { background: #333c45; }
+      button.active { border-color: #ffd23f; box-shadow: inset 0 0 0 1px #ffd23f; }
+      .tools, .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
+      .tools button { padding: 8px 4px; }
+      #lines { display: grid; gap: 6px; }
+      #lines button { text-align: left; }
+      .note { color: #ffd23f; margin-top: 10px; }
+      select { font: inherit; color: inherit; background: #14181c; border: 1px solid #3a434c; border-radius: 6px; padding: 5px 8px; }
+      button.wide { width: 100%; margin-top: 8px; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      button.primary { background: #2f6fed; border-color: #2f6fed; width: 100%; font-weight: 600; }
+      button.primary:hover { background: #3c7af2; }
+      dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 12px 0 0; font-variant-numeric: tabular-nums; }
+      dt { color: #93a1af; }
+      dd { margin: 0; text-align: right; }
+      label { display: block; margin: 6px 0; }
+      select { font: inherit; color: inherit; background: #14181c; border: 1px solid #3a434c; border-radius: 6px; padding: 5px 8px; }
+      input[type='number'], input[type='text'] { font: inherit; color: inherit; background: #14181c; border: 1px solid #3a434c; border-radius: 6px; padding: 5px 8px; width: 80px; }
+      #status { min-height: 1.4em; margin-top: 10px; color: #7fd18b; }
+      #status.error { color: #ff8a80; }
+      a { color: #8ab4ff; }
+      @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 55% 45%; } aside { border-left: 0; border-top: 1px solid #2a3138; } }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="map"></canvas>
+      <aside>
+        <h1 id="title">Runway map</h1>
+        <div class="tools">
+          <button data-tool="runways">Runways</button>
+          <button data-tool="windsock">Windsock</button>
+          <button data-tool="barriers">Walls &amp; fences</button>
+        </div>
+        <p id="hint"></p>
+
+        <section id="panel-runways">
+          <h2>Runways</h2>
+          <div id="runways" class="ends"></div>
+          <button id="add" class="wide">Add a runway</button>
+
+          <h2 id="current">Runway</h2>
+          <p>Which end the next click moves:</p>
+          <div class="ends">
+            <button id="endA">End A</button>
+            <button id="endB">End B</button>
+          </div>
+          <dl>
+            <dt>Length</dt><dd id="length"></dd>
+            <dt>A to B</dt><dd id="dirAB"></dd>
+            <dt>B to A</dt><dd id="dirBA"></dd>
+            <dt>Height at A</dt><dd id="heightA"></dd>
+            <dt>Height at B</dt><dd id="heightB"></dd>
+            <dt>Slope A to B</dt><dd id="slope"></dd>
+          </dl>
+          <label>Name <input id="name" type="text" /></label>
+          <label>Width <input id="width" type="number" min="5" max="100" step="1" /> m</label>
+          <label>Surface
+            <select id="surface">
+              <option value="hard">Hard (tarmac or concrete)</option>
+              <option value="short-grass">Short grass (1 to 2 cm)</option>
+              <option value="long-grass">Long grass (2 to 7 cm)</option>
+              <option value="sand">Sand (firm beach at low tide)</option>
+            </select>
+          </label>
+          <label>Circuit height <input id="circuitHeight" type="number" min="200" max="3000" step="50" /> ft above the runway</label>
+          <label><span id="handALabel">Circuit</span>
+            <select id="handA"><option value="left">Left-hand</option><option value="right">Right-hand</option></select>
+          </label>
+          <label><span id="handBLabel">Circuit</span>
+            <select id="handB"><option value="left">Left-hand</option><option value="right">Right-hand</option></select>
+          </label>
+          <p id="circuitNote"></p>
+          <p>Directions are true, not magnetic.</p>
+          <button id="remove" class="wide">Remove this runway</button>
+
+          <h2>Where the sim starts</h2>
+          <div id="starts"></div>
+        </section>
+
+        <section id="panel-windsock" hidden>
+          <h2>Windsocks</h2>
+          <div id="socks" class="ends"></div>
+          <button id="addSock" class="wide">Add another windsock</button>
+          <div id="sockEdit">
+            <label>Pole height <input id="sockHeight" type="number" min="2" max="15" step="0.5" /> m</label>
+            <button id="removeSock" class="wide">Remove this windsock</button>
+          </div>
+          <p style="margin-top: 12px">In the sim it swings to the wind and fills out as the wind rises.</p>
+        </section>
+
+        <section id="panel-barriers" hidden>
+          <h2>Draw a new one</h2>
+          <div class="three">
+            <button id="drawWall">Wall</button>
+            <button id="drawFence">Fence</button>
+            <button id="drawHedge">Hedge</button>
+          </div>
+          <div id="drawing" hidden>
+            <p id="drawingText" class="note"></p>
+            <div class="ends">
+              <button id="undoPoint">Undo last point</button>
+              <button id="finish">Finish</button>
+            </div>
+          </div>
+
+          <h2>Drawn so far</h2>
+          <div id="lines"></div>
+          <div id="lineEdit" hidden>
+            <label>Type
+              <select id="lineKind">
+                <option value="wall">Wall</option>
+                <option value="fence">Fence</option>
+                <option value="hedge">Hedge</option>
+              </select>
+            </label>
+            <label>Height <input id="lineHeight" type="number" min="0.3" max="10" step="0.1" /> m</label>
+            <div class="ends">
+              <button id="extend">Add more points</button>
+              <button id="removeLine">Remove</button>
+            </div>
+          </div>
+        </section>
+
+        <h2>Save</h2>
+        <button id="save" class="primary">Save</button>
+        <div id="status"></div>
+        <p><a id="fly" href="/">Open the sim</a> (reload it after saving).</p>
+      </aside>
+    </div>
+    <script type="module" src="/src/map.ts"></script>
+  </body>
+</html>

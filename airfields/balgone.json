@@ -1,0 +1,34 @@
+{
+  "id": "balgone",
+  "name": "Balgone",
+  "lat": 56.02625,
+  "lon": -2.69635,
+  "runways": [
+    {
+      "name": "06/24",
+      "widthM": 3,
+      "confirmed": false,
+      "endsBng": [
+        [
+          356497.8,
+          681563.9
+        ],
+        [
+          356892.5,
+          681836.0
+        ]
+      ],
+      "surface": "short-grass"
+    }
+  ],
+  "start": {
+    "bng": [
+      356876.0,
+      681824.6
+    ],
+    "heading": 235
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: listed only as an active private grass strip. Nothing found on runways, circuits or procedures."
+}

@@ -1,0 +1,34 @@
+{
+  "id": "lempitlaw",
+  "name": "Lempitlaw",
+  "lat": 55.585485,
+  "lon": -2.328248,
+  "runways": [
+    {
+      "name": "04/22",
+      "widthM": 20,
+      "confirmed": false,
+      "endsBng": [
+        [
+          379367.8,
+          632274.0
+        ],
+        [
+          379736.0,
+          632623.2
+        ]
+      ],
+      "surface": "short-grass"
+    }
+  ],
+  "start": {
+    "bng": [
+      379721.5,
+      632609.4
+    ],
+    "heading": 227
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: UK Airfield Guide gives 04/22 grass 520, private. Nothing found on circuits or procedures."
+}

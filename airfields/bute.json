@@ -1,0 +1,42 @@
+{
+  "id": "bute",
+  "name": "Bute",
+  "lat": 55.756777,
+  "lon": -5.047962,
+  "runways": [
+    {
+      "name": "09/27",
+      "widthM": 18,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          208588.8,
+          655703.8
+        ],
+        [
+          209097.1,
+          655723.5
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "09": "left",
+          "27": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      209077.1,
+      655722.7
+    ],
+    "heading": 268
+  },
+  "windsocks": [],
+  "barriers": [],
+  "runwaySource": "Placed by eye from the aerial photo on 27 Nov 2026, as OpenStreetMap was not answering; length from OurAirports. Not checked by a pilot.",
+  "proceduresSource": "Nothing official found. A pilots' forum thread from 2010 says circuits are to the north because of higher ground to the south, which is left-hand on 09 and right-hand on 27; no height is given, so 1,000 ft is still an assumption. The same thread: trees and a road just before the 27 threshold, 09 climbs uphill, prior permission from the Bute Estate office. UK Airfield Guide gives 09/27 grass 480 x 23. Found by web research on 27 Nov 2026; weak and old, not checked by the owner."
+}

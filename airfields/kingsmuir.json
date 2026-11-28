@@ -1,0 +1,34 @@
+{
+  "id": "kingsmuir",
+  "name": "Kingsmuir",
+  "lat": 56.268957,
+  "lon": -2.750857,
+  "runways": [
+    {
+      "name": "06/24",
+      "widthM": 15,
+      "confirmed": false,
+      "endsBng": [
+        [
+          353375.7,
+          708572.6
+        ],
+        [
+          353834.7,
+          708933.2
+        ]
+      ],
+      "surface": "short-grass"
+    }
+  ],
+  "start": {
+    "bng": [
+      353819.0,
+      708920.8
+    ],
+    "heading": 232
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Cross-checked on 27 Nov 2026: UK Airfield Guide gives 06/24 grass about 560 x 18 m. Nothing found on circuits or procedures."
+}

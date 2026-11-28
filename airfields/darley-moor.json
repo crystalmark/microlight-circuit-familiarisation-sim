@@ -1,0 +1,46 @@
+{
+  "id": "darley-moor",
+  "name": "Darley Moor",
+  "lat": 52.9693,
+  "lon": -1.74868,
+  "runways": [
+    {
+      "name": "01/19",
+      "widthM": 23,
+      "confirmed": false,
+      "endsBng": [
+        [
+          416929.3,
+          341218.9
+        ],
+        [
+          417008.2,
+          341796.9
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "01": "left",
+          "19": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      417005.5,
+      341777.1
+    ],
+    "heading": 188
+  },
+  "windsocks": [],
+  "barriers": [],
+  "overheadJoinFt": 1500,
+  "proceduresSource": "Airways Airsports' Darley Moor circuit procedures and joining instructions (airways-airsports.com, undated): west circuit at 800 ft, 01 left-hand, 19 right-hand; join overhead not below 1,500 ft and descend on the dead side, which is the east; a large area to the east (Edlaston, Wyaston, Hales Green, Yeaveley) is not to be overflown. Runway 01/19 is published as 650 x 10 m (the sim has 583 m, from OpenStreetMap); 17/35 (510 m), 03/21 (630 m) and 10/28 (240 m, its own north circuit at 500 ft) are not in the sim. SafetyCom 135.475, strictly PPR, 580 ft. Found by web research on 27 Nov 2026; not checked by the owner.",
+  "radio": {
+    "station": "Darley Moor Traffic",
+    "frequency": "135.475"
+  }
+}

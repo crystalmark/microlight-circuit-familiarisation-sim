@@ -1,0 +1,192 @@
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Pack } from './scenery'
+
+// One-off things near an airfield that are worth having as landmarks: wind turbines, which
+// also show the wind, and aircraft standing outside at a museum. tools/bake_objects.py finds
+// them in OpenStreetMap and writes features.json. They are a few hundred triangles each.
+
+type Point = [number, number]
+
+interface FeatureFile {
+  turbines: { at: Point; hubM: number; rotorM: number; surveyed: boolean }[]
+  aircraft: { name: string; model: string; outline: Point[] }[]
+}
+
+type Ground = (e: number, n: number) => number
+
+const TOWER = new THREE.MeshLambertMaterial({ color: 0xe9ecee })
+const BLADE = new THREE.MeshLambertMaterial({ color: 0xf6f7f8 })
+/** Roughly how each type on show is painted; anything else is pale grey. */
+const PAINT: [RegExp, number, number][] = [
+  [/vulcan/i, 0x6d7767, 0x596353],
+  [/comet/i, 0xf0f0ee, 0xb5202a],
+  [/concorde/i, 0xf4f4f2, 0x24346e],
+]
+
+export class Features {
+  readonly group = new THREE.Group()
+  triangles = 0
+  private turbines: { head: THREE.Group; rotor: THREE.Group; radius: number }[] = []
+  /** Everything that stands on the ground, with where it stands, the sim's own height there, and the finest tile it has been stood on. */
+  private standing: { thing: THREE.Object3D; e: number; n: number; own: number; finest: number }[] = []
+  private sinceStood = Infinity
+
+  /**
+   * Stand everything on another surface, such as Google's ground, whose height differs
+   * from the sim's by a few metres here and there; or, with null, back on the sim's own.
+   * A reading is used only if it comes from a tile as fine as the finest yet seen there, so
+   * nothing hops about when a coarser tile is swapped in for a moment.
+   */
+  standOn(surface: ((e: number, n: number) => { height: number; across: number } | null) | null, dt: number) {
+    this.sinceStood += dt
+    if (surface && this.sinceStood < 2) return
+    this.sinceStood = 0
+    for (const s of this.standing) {
+      if (!surface) {
+        s.thing.position.y = s.own
+        s.finest = Infinity
+        continue
+      }
+      const there = surface(s.e, s.n)
+      // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
+      if (!there || Math.abs(there.height - s.own) > 25 || there.across > s.finest * 1.05) continue
+      s.finest = Math.min(s.finest, there.across)
+      s.thing.position.y = there.height
+    }
+  }
+
+  static async load(base: string, pack: Pack, ground: Ground): Promise<Features | null> {
+    if (!pack.features) return null
+    const res = await fetch(`${base}/${pack.features}`)
+    if (!res.ok) return null
+    const file = (await res.json()) as FeatureFile
+    const made = new Features()
+    for (const t of file.turbines ?? []) made.addTurbine(t.at, t.hubM, t.rotorM, ground)
+    for (const a of file.aircraft ?? []) made.addAircraft(a.name || a.model, a.outline, ground)
+    made.group.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry
+      if (g) made.triangles += (g.index ? g.index.count : g.attributes.position.count) / 3
+    })
+    return made
+  }
+
+  /** Turn each turbine into the wind and spin it. The wind is the way the air is moving, m/s. */
+  update(dt: number, wind: { e: number; n: number }) {
+    const speed = Math.hypot(wind.e, wind.n)
+    for (const t of this.turbines) {
+      // the rotor is at the front of the head, and the front faces where the wind comes from
+      if (speed > 0.3) t.head.rotation.y = Math.atan2(-wind.e, wind.n)
+      // blade tips run at about six times the wind, up to 60 m/s; below a light breeze it stands still
+      const tip = speed < 2 ? 0 : Math.min(6 * speed, 60)
+      t.rotor.rotation.z += (tip / t.radius) * dt
+    }
+  }
+
+  private addTurbine(at: Point, hub: number, rotor: number, ground: Ground) {
+    const radius = rotor / 2
+    const whole = new THREE.Group()
+    whole.position.set(at[0], ground(at[0], at[1]), -at[1])
+    this.standing.push({ thing: whole, e: at[0], n: at[1], own: whole.position.y, finest: Infinity })
+    const foot = Math.max(0.35, hub * 0.028)
+    whole.add(new THREE.Mesh(new THREE.CylinderGeometry(foot * 0.55, foot, hub, 10).translate(0, hub / 2, 0), TOWER))
+
+    const head = new THREE.Group()
+    head.position.y = hub
+    const long = Math.max(1.6, rotor * 0.13)
+    head.add(new THREE.Mesh(new THREE.BoxGeometry(long * 0.42, long * 0.42, long).translate(0, 0, -long * 0.2), TOWER))
+    const spin = new THREE.Group()
+    spin.position.z = long * 0.36
+    const blade = new THREE.CylinderGeometry(radius * 0.012, radius * 0.05, radius, 5).scale(1, 1, 0.3).translate(0, radius / 2, 0)
+    const parts = [new THREE.SphereGeometry(long * 0.2, 10, 8).toNonIndexed() as THREE.BufferGeometry]
+    for (let i = 0; i < 3; i++) parts.push(blade.clone().rotateZ((i * 2 * Math.PI) / 3).toNonIndexed())
+    spin.add(new THREE.Mesh(mergeGeometries(parts)!, BLADE))
+    head.add(spin)
+    whole.add(head)
+    this.group.add(whole)
+    this.turbines.push({ head, rotor: spin, radius })
+  }
+
+  /**
+   * An aircraft built from its outline as drawn on the map, seen from above: that outline as
+   * a slab for the wings and tail, a body along the middle, a fin, and three legs. Enough
+   * to tell a Vulcan from a Comet from the circuit; not a model to walk round.
+   */
+  private addAircraft(name: string, outline: Point[], ground: Ground) {
+    const pts = outline.length > 3 && same(outline[0], outline[outline.length - 1]) ? outline.slice(0, -1) : outline
+    if (pts.length < 5) return
+    // the long axis of the outline is the body
+    const mean: Point = [avg(pts.map((p) => p[0])), avg(pts.map((p) => p[1]))]
+    let sxx = 0
+    let sxy = 0
+    let syy = 0
+    for (const [e, n] of pts) {
+      sxx += (e - mean[0]) ** 2
+      sxy += (e - mean[0]) * (n - mean[1])
+      syy += (n - mean[1]) ** 2
+    }
+    const lie = 0.5 * Math.atan2(2 * sxy, sxx - syy)
+    let ahead: Point = [Math.cos(lie), Math.sin(lie)]
+    const alongOf = (p: Point) => (p[0] - mean[0]) * ahead[0] + (p[1] - mean[1]) * ahead[1]
+    const lo = Math.min(...pts.map(alongOf))
+    const hi = Math.max(...pts.map(alongOf))
+    // Most of an aircraft's area (wings, tailplane) is behind its middle, so the nose is the
+    // end further from the middle of the area.
+    const [ce, cn] = areaCentre(pts)
+    const centreAlong = alongOf([ce, cn])
+    if (hi - centreAlong < centreAlong - lo) ahead = [-ahead[0], -ahead[1]]
+    const left: Point = [-ahead[1], ahead[0]]
+    const middle: Point = [mean[0] + (Math.cos(lie) * (lo + hi)) / 2, mean[1] + (Math.sin(lie) * (lo + hi)) / 2]
+    const local = pts.map((p): Point => [(p[0] - middle[0]) * ahead[0] + (p[1] - middle[1]) * ahead[1], (p[0] - middle[0]) * left[0] + (p[1] - middle[1]) * left[1]])
+    const length = hi - lo
+    const span = Math.max(...local.map((p) => p[1])) - Math.min(...local.map((p) => p[1]))
+    if (length < 6 || length > 90) return
+
+    const known = PAINT.find(([re]) => re.test(name))
+    const body = known?.[1] ?? 0xd9dcde
+    const trim = known?.[2] ?? 0x8f979c
+    const paint = new THREE.MeshLambertMaterial({ color: body, side: THREE.DoubleSide })
+    const paintTrim = new THREE.MeshLambertMaterial({ color: trim, side: THREE.DoubleSide })
+    const craft = new THREE.Group()
+    const wingHeight = length * 0.085
+    const thick = Math.max(0.3, length * 0.012)
+
+    // wings and tailplane: the outline itself, laid flat
+    const shape = new THREE.Shape(local.map((p) => new THREE.Vector2(p[0], p[1])))
+    craft.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, wingHeight, 0), paint))
+    // body: as wide as the outline is at the nose end, roughly a tenth of the length
+    const r = length * 0.048
+    craft.add(new THREE.Mesh(new THREE.CapsuleGeometry(r, length * 0.94 - 2 * r, 5, 12).rotateZ(Math.PI / 2).translate(0, wingHeight + r * 0.45, 0), paint))
+    // fin, at the tail
+    const fin = new THREE.Shape([new THREE.Vector2(-length * 0.49, 0), new THREE.Vector2(-length * 0.28, 0), new THREE.Vector2(-length * 0.43, length * 0.2), new THREE.Vector2(-length * 0.49, length * 0.2)])
+    craft.add(new THREE.Mesh(new THREE.ExtrudeGeometry(fin, { depth: thick, bevelEnabled: false }).translate(0, wingHeight + r * 1.2, -thick / 2), paintTrim))
+    // legs: one under the nose, one under each wing
+    const leg = (x: number, z: number) => new THREE.CylinderGeometry(0.16, 0.16, wingHeight, 6).translate(x, wingHeight / 2, z).toNonIndexed()
+    craft.add(new THREE.Mesh(mergeGeometries([leg(length * 0.36, 0), leg(-length * 0.04, span * 0.11), leg(-length * 0.04, -span * 0.11)])!, paintTrim))
+
+    craft.position.set(middle[0], ground(middle[0], middle[1]), -middle[1])
+    this.standing.push({ thing: craft, e: middle[0], n: middle[1], own: craft.position.y, finest: Infinity })
+    // local +x (the nose) to point the way the aircraft does
+    craft.rotation.y = Math.atan2(ahead[1], ahead[0])
+    this.group.add(craft)
+  }
+}
+
+const avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+const same = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01
+
+/** The middle of the area inside an outline. */
+function areaCentre(pts: Point[]): Point {
+  let area = 0
+  let e = 0
+  let n = 0
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]
+    const b = pts[(i + 1) % pts.length]
+    const cross = a[0] * b[1] - b[0] * a[1]
+    area += cross
+    e += (a[0] + b[0]) * cross
+    n += (a[1] + b[1]) * cross
+  }
+  return Math.abs(area) < 1e-6 ? [avg(pts.map((p) => p[0])), avg(pts.map((p) => p[1]))] : [e / (3 * area), n / (3 * area)]
+}

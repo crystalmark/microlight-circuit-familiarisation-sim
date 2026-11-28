@@ -1,0 +1,68 @@
+{
+  "id": "carlisle",
+  "name": "Carlisle",
+  "lat": 54.9375,
+  "lon": -2.80917,
+  "runways": [
+    {
+      "name": "06/24",
+      "widthM": 30,
+      "confirmed": false,
+      "endsBng": [
+        [
+          347473.4,
+          560156.4
+        ],
+        [
+          349053.1,
+          561064.3
+        ]
+      ],
+      "surface": "hard",
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "06": "left",
+          "24": "left"
+        }
+      }
+    },
+    {
+      "name": "01/19",
+      "widthM": 23,
+      "confirmed": false,
+      "endsBng": [
+        [
+          348113.6,
+          560383.8
+        ],
+        [
+          348141.1,
+          561260.3
+        ]
+      ],
+      "surface": "hard",
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "01": "left",
+          "19": "left"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      349035.8,
+      561054.3
+    ],
+    "heading": 240
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Carlisle Lake District Airport's own airfield information page: circuits left-hand unless told otherwise; 06/24 1,829 x 30 m and 01/19 883 x 22 m, asphalt; radio 123.605. The 1,000 ft circuit height is from a flight-simulation site only. Found by web research on 27 Nov 2026.",
+  "radio": {
+    "station": "Carlisle Radio",
+    "frequency": "123.605"
+  }
+}

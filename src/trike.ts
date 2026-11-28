@@ -399,11 +399,11 @@ export class Trike {
     // ahead: level with the moving map, just to the left of it. Leaning back to face the eyes.
     this.compass = new Compass(anisotropy)
     const onStrut = V(0, COMPASS_Y, FRONT_STRUT.foot.z + ((COMPASS_Y - FRONT_STRUT.foot.y) / (FRONT_STRUT.top.y - FRONT_STRUT.foot.y)) * (FRONT_STRUT.top.z - FRONT_STRUT.foot.z))
-    this.compass.group.position.copy(onStrut).add(V(0, 0.012, 0.062))
+    this.compass.group.position.copy(onStrut).add(V(0, -0.006, 0.084))
     this.compass.group.rotation.x = -0.5
     this.group.add(this.compass.group)
     const clamp = new Kit()
-    clamp.add(new THREE.MeshLambertMaterial({ color: 0x17191c }), tube(onStrut, this.compass.group.position, 0.012), blob(onStrut, 0.024, 0.022, 0.024))
+    clamp.add(new THREE.MeshLambertMaterial({ color: 0x17191c }), tube(onStrut, this.compass.group.position.clone().lerp(onStrut, 0.6), 0.012), blob(onStrut, 0.024, 0.022, 0.024))
     this.triangles += clamp.into(this.group)
 
     this.update(0, null, { pitch: 0, roll: 0, throttle: 0, steer: 0, brake: 0 })

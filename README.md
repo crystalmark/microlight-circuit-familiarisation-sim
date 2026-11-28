@@ -47,7 +47,8 @@ In the headset:
 - **A** or **X** recentres the view. Pressed while holding the bar, it also
   makes where your hands are the bar's neutral place.
 - A compass is clamped to the front strut, below where the bar meets the strut
-  and just left of the moving map. It reads like a real one: the figures run
+  and just left of the moving map: a card floating in a clear ball, staying
+  level as the aircraft pitches and banks. It reads like a real one: the figures run
   backwards (flying north, 33 is to the right of the line and 3 to the left),
   and it shows where the nose points, not the track over the ground
   (`src/compass.ts`).

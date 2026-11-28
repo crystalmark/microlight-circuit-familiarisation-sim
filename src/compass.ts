@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 
 // A magnetic compass of the kind clamped to a flexwing's front strut: a card floating in a
-// bowl, read against a line on the side facing the pilot.
+// clear ball, read against a line on the side facing the pilot. The card stays level as the
+// aircraft pitches and banks, as a floating one does.
 //
 // It reads the way a real one does. The card stays pointing north while the aircraft turns
 // round it, and the pilot looks at the back of it, so the figures run the "wrong" way: flying
@@ -16,6 +17,9 @@ import * as THREE from 'three'
 /** The card: radius and height, metres. */
 const CARD_R = 0.04
 const CARD_H = 0.034
+/** The ball it floats in: radius, metres. */
+const BALL_R = 0.056
+const UP = new THREE.Vector3(0, 1, 0)
 /** The card's picture: pixels for each degree, and its height. */
 const PX_PER_DEG = 4
 const CARD_PX_H = 136
@@ -75,36 +79,49 @@ function cardBand(): THREE.BufferGeometry {
 }
 
 export class Compass {
-  /** Its origin is the middle of the card. The side read is towards +z. */
+  /** Its origin is the middle of the ball. The side read is towards +z. */
   readonly group = new THREE.Group()
-  private readonly card: THREE.Mesh
+  /** The card and what is fixed to it: it floats level inside the ball, pointing north. */
+  private readonly float = new THREE.Group()
   private shown: number | null = null
+  private readonly housing = new THREE.Quaternion()
+  private readonly turn = new THREE.Quaternion()
 
   constructor(anisotropy = 8) {
     const texture = new THREE.CanvasTexture(paintCard())
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = anisotropy
     texture.wrapS = THREE.RepeatWrapping
-    this.card = new THREE.Mesh(cardBand(), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }))
-    this.group.add(this.card)
+    const dark = new THREE.MeshBasicMaterial({ color: 0x0d0e10 })
+    this.float.add(new THREE.Mesh(cardBand(), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })))
+    // the card's domed top and flat underside, so that it is a solid float and not a hoop
+    const top = new THREE.Mesh(new THREE.ConeGeometry(CARD_R, 0.012, 32), dark)
+    top.position.y = CARD_H / 2 + 0.006
+    const under = new THREE.Mesh(new THREE.CircleGeometry(CARD_R, 32), dark)
+    under.rotation.x = Math.PI / 2
+    under.position.y = -CARD_H / 2
+    this.float.add(top, under)
+    this.group.add(this.float)
 
-    const black = new THREE.MeshLambertMaterial({ color: 0x17191c })
-    const part = (g: THREE.BufferGeometry, material: THREE.Material = black) => {
-      const mesh = new THREE.Mesh(g, material)
-      this.group.add(mesh)
-      return mesh
-    }
-    // the bowl's rims above and below the card, and the dark inside of it
-    const rim = CARD_R + 0.007
-    part(new THREE.CylinderGeometry(rim, rim * 0.82, 0.014, 28)).position.y = CARD_H / 2 + 0.007
-    part(new THREE.CylinderGeometry(rim * 0.9, rim, 0.012, 28)).position.y = -CARD_H / 2 - 0.006
-    part(new THREE.CylinderGeometry(CARD_R - 0.004, CARD_R - 0.004, CARD_H, 20), new THREE.MeshBasicMaterial({ color: 0x050506 }))
-    // the back of the bowl, which is what is clamped to the strut
-    const back = part(new THREE.CylinderGeometry(rim, rim, CARD_H + 0.024, 28, 1, false, Math.PI / 2, Math.PI))
-    back.position.y = 0.001
-    // the line it is read against, on the side towards the pilot
-    const line = part(new THREE.BoxGeometry(0.0022, CARD_H + 0.004, 0.0012), new THREE.MeshBasicMaterial({ color: 0xff7a1a }))
-    line.position.z = CARD_R + 0.0016
+    const black = new THREE.MeshLambertMaterial({ color: 0x17191c, side: THREE.DoubleSide })
+    // The ball: black round the back, where it is clamped to the strut, and clear round the
+    // front, with a little shine on it.
+    this.group.add(new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 32, 20, Math.PI, Math.PI), black))
+    const glass = new THREE.Mesh(
+      new THREE.SphereGeometry(BALL_R + 0.0008, 32, 20, 0, Math.PI),
+      new THREE.MeshPhongMaterial({ color: 0xd5e6f2, specular: 0xffffff, shininess: 140, transparent: true, opacity: 0.16, depthWrite: false }),
+    )
+    glass.renderOrder = 2
+    this.group.add(glass)
+    // the collar the two halves meet in, and the foot it stands on
+    this.group.add(new THREE.Mesh(new THREE.TorusGeometry(BALL_R + 0.001, 0.0028, 8, 40), black))
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(BALL_R * 0.55, BALL_R * 0.7, 0.014, 24), black)
+    foot.position.y = -BALL_R - 0.002
+    this.group.add(foot)
+    // the line it is read against, fixed to the ball on the side towards the pilot
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.0022, CARD_H + 0.012, 0.0012), new THREE.MeshBasicMaterial({ color: 0xff7a1a }))
+    line.position.z = CARD_R + 0.004
+    this.group.add(line)
   }
 
   /** Turn the card. `nose` is where the nose points, radians clockwise from north. */
@@ -115,7 +132,10 @@ export class Compass {
       const gap = Math.atan2(Math.sin(nose - this.shown), Math.cos(nose - this.shown))
       this.shown += gap * Math.min(1, dt / SETTLE_S)
     }
-    // the aircraft turns clockwise under a card that stays put
-    this.card.rotation.y = this.shown
+    // The card stays level and pointing north while the aircraft, and the ball with it,
+    // turn, pitch and bank round it: so undo whatever the ball is doing, then put back the
+    // little the card is behind the turn.
+    this.group.getWorldQuaternion(this.housing)
+    this.float.quaternion.copy(this.housing).invert().multiply(this.turn.setFromAxisAngle(UP, this.shown - nose))
   }
 }

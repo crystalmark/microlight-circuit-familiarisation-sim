@@ -51,7 +51,7 @@ In the headset:
 - Pull the bar in to speed up, push out to slow down; move it left to roll right.
 - Right stick up/down: hand throttle. Right trigger: foot throttle.
 - Left stick: nosewheel steering. Left trigger: brake.
-- **B** or **Y**: back to the runway.
+- **B** or **Y**: back to the runway the circuit shown is for (see Circuit guidance).
 
 The headset draws for sharpness, so the instruments can be read from the seat.
 If it struggles, add `?sharp=1&foveation=1` to the address to trade sharpness
@@ -462,7 +462,15 @@ circuit as a dashed line.
 
 - It starts on the circuit for the runway you start from. **C** steps through
   each runway direction and then to none; in the headset, press the left stick
-  in. The choice of on or off is remembered.
+  in. The choice of on or off is remembered. Each change is named across the
+  moving map for a few seconds, since two runways can share one piece of sky
+  (05 right-hand and 23 left-hand at Glassonby are the same box flown opposite
+  ways).
+- To take off from another runway, step the guidance to it and press **R** (in
+  the headset, **B** or **Y**): "back to the runway" means the runway the
+  guidance is for, so there is no taxying across a big airfield to take off
+  into wind. After a crash you go back to that runway too. With guidance off
+  it is wherever you last started.
 - Each runway's circuit height, and whether it is left- or right-hand for each
   direction, are set on the map page, which also draws both circuits.
 - Where nothing has been set, the sim assumes left-hand at 1,000 ft above the

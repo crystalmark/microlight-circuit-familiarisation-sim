@@ -394,6 +394,33 @@ async function start() {
     // nothing remembered
   }
   let circuit = circuitsOff ? -1 : nearestCircuit(startPoint)
+  // Back to the runway (R, B or Y in the headset, or after a crash) means the runway the
+  // guidance is for: step the guidance to another runway and that is where you start again,
+  // at its end. So there is no taxying across a big airfield to take off into wind. The
+  // airfield's own starting place is kept for the direction it is on. With guidance off it
+  // is wherever you last started.
+  const own = scenery.pack.start
+  const ownIs = nearestCircuit(own)
+  if (ownIs >= 0) {
+    const d = circuits[ownIs].direction
+    const turn = Math.abs(((d.heading - own.heading + 540) % 360) - 180)
+    // keep the airfield's own place for the runway it is on (it is often a little way in from the end)
+    if (turn < 30 && Math.hypot(d.from[0] - own.position[0], d.from[1] - own.position[1]) < 150) startPoints[ownIs] = { ...startPoints[ownIs], ...own }
+  }
+  const startFor = (i: number) => startPoints[i] ?? startPoint
+  const sameStart = (a: typeof startPoint, b: typeof startPoint) => a.position[0] === b.position[0] && a.position[1] === b.position[1] && a.heading === b.heading
+  const restart = () => {
+    const from = startFor(circuit)
+    const moved = !sameStart(from, startPoint)
+    startPoint = from
+    reset()
+    if (moved && circuit >= 0) {
+      msg.textContent = `Runway ${circuits[circuit].direction.number}`
+      tablet?.setNotice(msg.textContent, [], '#ffe9a8', 3)
+      msg.style.display = 'block'
+      setTimeout(() => (msg.style.display = 'none'), 2500)
+    }
+  }
   const showCircuit = (announce: boolean) => {
     const c = circuits[circuit]
     // some airfields' own circuits say the textbook overhead join is not to be offered
@@ -409,8 +436,16 @@ async function start() {
         ? `OVERHEAD JOIN ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(overheadFt(d))} ft then ${ft(d.heightFt)} ft`
         : `CIRCUIT ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(d.heightFt)} ft${d.pattern?.note ? ` · ${d.pattern.note.toUpperCase()}` : ''}`
       tablet?.setGuidance({ kind: join ? 'overhead-join' : 'circuit', title, path, runwayHeight: c.height, radio })
+      // In the headset the page's own message cannot be seen, so the choice is named across
+      // the map too, with how to start on that runway if it is not the one you last started on.
+      if (announce) {
+        const elsewhere = !sameStart(startFor(circuit), startPoint)
+        const key = renderer.xr.isPresenting ? 'B or Y' : 'R'
+        tablet?.setNotice(`${join ? 'Overhead join' : 'Circuit'} ${d.number} ${d.hand}-hand`, elsewhere ? [`${key}: start on runway ${d.number}`] : [], '#ffe9a8', 5)
+      }
     } else {
       tablet?.setGuidance(null)
+      if (announce) tablet?.setNotice('Guidance off', [], '#ffe9a8', 3)
     }
     if (announce) {
       const noJoinNote = noJoin && guidanceKind === 'overhead-join' ? `No overhead join is set for runway ${c.direction.number} here, so this is the circuit. ` : ''
@@ -504,7 +539,7 @@ async function start() {
       msg.style.display = 'block'
     }
     if (input.resetRequested || crashedFor > 3) {
-      reset()
+      restart()
       crashedFor = 0
       input.resetRequested = false
     }

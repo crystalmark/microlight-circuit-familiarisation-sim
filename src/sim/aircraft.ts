@@ -137,6 +137,10 @@ export const QUIK_R: AircraftSpec = {
   // QuikR's crosswind limit: a figure from memory of the handbook, to be checked.
   crosswindHoldMs2: 140,
   groundTiltMaxRad: 0.26,
+  // About 34 mph of air over the wing, which is nearly flying speed: a tip down slower than
+  // that is a taxying mishap, not the end of the run. It was 22 mph, and a drive across
+  // Glassonby at 25 to 30 mph with the bar off-centre kept ending in a restart (28 November 2026).
+  tipStrikeMs: 15,
   weathercock: 0.02,
   driftFailMs: 10,
   eyeHeightM: 1.3,

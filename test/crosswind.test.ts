@@ -119,3 +119,25 @@ test('too much drift at touchdown rolls it over', () => {
   assert.equal(land(15).m.crashed, null)
   assert.match(land(26).m.crashed ?? '', /Rolled over/)
 })
+
+test('a wingtip on the ground at a taxi does not end the run; at take-off speed it does', () => {
+  // 5 kt across, and the bar left hard over to one side as it easily is in a headset
+  const drive = (throttle: number) => {
+    const world = fromLeft(5)
+    const m = new FlightModel(QUIK_R)
+    m.reset(0, 0, 0, world)
+    let fastest = 0
+    for (let t = 0; t < 40 && !m.crashed; t += DT) {
+      m.step(DT, { pitch: 0, roll: 1, throttle, brake: 0, steer: Math.max(-1, Math.min(1, -off(m.heading) * 0.4)) }, world)
+      fastest = Math.max(fastest, m.v * MPH)
+    }
+    return { m, fastest }
+  }
+  const taxi = drive(0.25)
+  const fast = drive(0.6)
+  console.log(`  bar hard over: at a ${taxi.fastest.toFixed(0)} mph taxi the tip rests on the ground (${(Math.abs(taxi.m.bank) * DEG).toFixed(0)}°); opened up, at ${fast.fastest.toFixed(0)} mph: ${fast.m.crashed}`)
+  assert.equal(taxi.m.crashed, null)
+  assert.ok(taxi.fastest > 20 && taxi.fastest < 34, 'a brisk taxi')
+  assert.ok(Math.abs(taxi.m.bank) * DEG > 13, 'the tip is down, or as good as')
+  assert.match(fast.m.crashed ?? '', /held over/)
+})

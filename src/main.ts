@@ -409,12 +409,13 @@ async function start() {
   }
   const startFor = (i: number) => startPoints[i] ?? startPoint
   const sameStart = (a: typeof startPoint, b: typeof startPoint) => a.position[0] === b.position[0] && a.position[1] === b.position[1] && a.heading === b.heading
-  const restart = () => {
+  const restart = (afterCrash = false) => {
     const from = startFor(circuit)
     const moved = !sameStart(from, startPoint)
     startPoint = from
     reset()
-    if (moved && circuit >= 0) {
+    // after a crash the map is already saying what happened and where you are being put
+    if (moved && circuit >= 0 && !afterCrash) {
       msg.textContent = `Runway ${circuits[circuit].direction.number}`
       tablet?.setNotice(msg.textContent, [], '#ffe9a8', 3)
       msg.style.display = 'block'
@@ -535,11 +536,18 @@ async function start() {
     }
     if (model.crashed) {
       crashedFor += dt
-      msg.textContent = `${model.crashed}${landing.crash && /landing/i.test(model.crashed) ? ` (${landing.crash})` : ''}. Back to the runway…`
+      const detail = landing.crash && /landing/i.test(model.crashed) ? landing.crash : ''
+      msg.textContent = `${model.crashed}${detail ? ` (${detail})` : ''}. Back to the runway…`
       msg.style.display = 'block'
+      // The page's message cannot be seen in the headset, where being put back on the runway
+      // with no reason given looks like a fault. So the map says why, and goes on saying it
+      // for a few seconds after the restart.
+      const [what, how] = model.crashed.split(': ')
+      const back = circuits[circuit] ? `Back to runway ${circuits[circuit].direction.number}` : 'Back to the runway'
+      tablet?.setNotice(what, [how, detail, back].filter(Boolean), '#ff5a4f', 6)
     }
     if (input.resetRequested || crashedFor > 3) {
-      restart()
+      restart(crashedFor > 3)
       crashedFor = 0
       input.resetRequested = false
     }

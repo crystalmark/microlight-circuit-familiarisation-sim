@@ -142,6 +142,12 @@ export interface AircraftSpec {
    */
   crosswindHoldMs2: number
   groundTiltMaxRad: number
+  /**
+   * The air over the wing, m/s, above which a tip on the ground ends the run. Slower than
+   * this (taxying) it only rests there: in a headset the bar is easily left to one side
+   * while the hands are on the sticks, and that should not end a drive across the airfield.
+   */
+  tipStrikeMs: number
   /** How fast the nose swings into a wind across it once the wing has the weight, rad/s for each m/s of crosswind. */
   weathercock: number
   /** Sideways speed over the ground at touchdown that rolls it over, m/s. */
@@ -555,7 +561,11 @@ export class FlightModel {
       this.bank = Math.sign(this.bank) * s.groundTiltMaxRad
       this.rollRate = 0
       // standing or taxiing it just rests there; at speed it is a wingtip dug in
-      if (through > 10 && this.v > 5) this.crashed = 'The wind got under the wing: wingtip on the ground'
+      if (through > s.tipStrikeMs && this.v > 5) {
+        // say whose doing it was: the wind's, or the bar held over further than the wind was pushing
+        const held = Math.sign(c.roll) === Math.sign(this.bank) && Math.abs(c.roll) > Math.abs(lifting)
+        this.crashed = `${held ? 'The wing was held over' : 'The wind got under the wing'}: wingtip on the ground`
+      }
     }
 
     this.e += this.v * he * dt

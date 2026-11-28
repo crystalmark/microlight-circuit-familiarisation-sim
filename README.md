@@ -277,7 +277,11 @@ A wind across the runway now does what it does to a flexwing
   rolls left). Hands off, 5 kt across tilts the wing about 4°, 10 kt about 9°,
   and at 15 kt the tip goes on the ground, which ends the flight. Held down
   with half the bar's travel, 15 kt across is manageable. Too much bar the
-  other way in a light wind digs the other tip in.
+  other way in a light wind digs the other tip in. A tip on the ground only
+  ends the run with about 34 mph or more of air over the wing: at a taxi it
+  rests there, because in a headset the bar is easily left to one side while
+  the hands are on the sticks. The map says which it was, the wind getting
+  under the wing or the wing being held over.
 - **The nose swings into wind** as the wing takes the weight off the wheels:
   about 7° by lift-off in 8 kt across if it is not steered straight.
 - **At lift-off the nose weathercocks** into wind over the next second, and
@@ -469,8 +473,10 @@ circuit as a dashed line.
 - To take off from another runway, step the guidance to it and press **R** (in
   the headset, **B** or **Y**): "back to the runway" means the runway the
   guidance is for, so there is no taxying across a big airfield to take off
-  into wind. After a crash you go back to that runway too. With guidance off
-  it is wherever you last started.
+  into wind. After a crash you go back to that runway too, and the map says
+  in red what went wrong (on the ground that is usually the wing being let
+  over until its tip touches, at more than a fast taxi). With guidance off it
+  is wherever you last started.
 - Each runway's circuit height, and whether it is left- or right-hand for each
   direction, are set on the map page, which also draws both circuits.
 - Where nothing has been set, the sim assumes left-hand at 1,000 ft above the

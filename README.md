@@ -423,16 +423,27 @@ you are heading is up, with:
   names the leg you are flying on a bright tab; on the way in to an overhead
   join it gives the distance to the overhead.
 
-The ground (photos, runways, the guidance line, the trail) is drawn north-up
-on a sheet bigger than the screen, from small copies of the photos made when
-the tablet is built (1 m a pixel for the airfield's own square, coarser
-beyond). The graphics chip slides and turns that sheet under the screen every
-frame, so the map moves smoothly, and the sheet is redrawn only when the
-aircraft nears its edge, the zoom changes, or every few seconds to add trail.
-The lettering, figures and aircraft symbol are a see-through layer over it,
-redrawn ten times a second. (Redrawing the photo turned to the heading four
-times a second made its fine detail flicker and the map move in jerks; and
-drawing from the full-size photos made the whole headset view stutter.)
+The map is three layers, so that it glides instead of flickering:
+
+- **The ground** (photos, runways, the guidance line, the trail) is drawn
+  north-up on a sheet bigger than the screen, from small copies of the photos
+  made when the tablet is built (1 m a pixel for the airfield's own square,
+  coarser beyond). The graphics chip slides and turns that sheet under the
+  screen every frame. The sheet is redrawn only when the aircraft nears its
+  edge or the zoom changes, and always on the same pixel grid, so the photo
+  looks the same after a redraw as before. New trail is added to the sheet
+  as it stands, every few seconds, without touching the photo.
+- **Lettering that belongs to the ground** (runway numbers, the line home,
+  the newest bit of trail) is redrawn ten times a second, and between redraws
+  is carried along with the ground under it.
+- **Everything fixed to the screen** (the strips of figures, the aircraft
+  symbol, the range ring, notices) is redrawn ten times a second.
+
+What went wrong before, measured by comparing one frame with the next: the
+photo redrawn turned to the heading four times a second made its detail
+flicker; redrawing the whole sheet every four seconds to add trail made the
+map pop each time; and ground lettering stepping ten times a second jittered
+against a map that glides.
 
 `[` and `]` show more or less ground (1.5 km to 48 km across); in the headset
 push the left stick back or forward. `?map=0` leaves the tablet off. It is not
@@ -672,6 +683,10 @@ into VR.
   stood on Google's ground, which sits a metre or two off the sim's here and
   there. A rough reading places them at first; the first reading from fine
   tiles settles each for good.
+- Fences, walls, hedges and windsocks placed on the map page are stood on
+  Google's ground too, each metre or so of fence by itself, a few places a
+  frame. (They were left on the sim's own heights at first, and floated up to
+  3 m in the air at East Fortune where Google's ground is lower.)
 - Google's world is a globe and the sim's is flat, so away from the airfield
   Google's ground falls away below where the wheels would touch: about 2 m at
   5 km, 8 m at 10 km and 30 m at 20 km. Fine for flying over; do not trust it

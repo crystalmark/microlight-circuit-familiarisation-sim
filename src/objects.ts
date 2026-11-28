@@ -8,7 +8,23 @@ import type { BarrierKind, Pack } from './scenery'
 
 type Point = [number, number]
 type Ground = (e: number, n: number) => number
+/** Another surface to stand things on, such as Google's ground: its height at a point and how big the tile there is. */
+type Surface = (e: number, n: number) => { height: number; across: number } | null
 export type Placed = Pick<Pack, 'windsocks' | 'barriers'>
+
+/**
+ * A place something stands, about a metre across. Everything built there shares it: the
+ * sim's own ground height there, how far it has since been raised or lowered to meet another
+ * surface, and the finest tile of that surface it has been read from.
+ */
+interface Footing {
+  e: number
+  n: number
+  own: number
+  lift: number
+  finest: number
+  read: boolean
+}
 
 const KT = 0.514444
 
@@ -16,6 +32,13 @@ export class AirfieldObjects {
   readonly group = new THREE.Group()
   private socks: Windsock[] = []
   private readonly ground: Ground
+  /** Where everything stands, and for walls and fences which footing each corner of the mesh belongs to. */
+  private footings: Footing[] = []
+  private sockFootings: Footing[] = []
+  private barriers: { mesh: THREE.Mesh; base: Float32Array; footing: Uint32Array } | null = null
+  private next = 0
+  private rounds = 0
+  private middle: Point = [0, 0]
 
   constructor(ground: Ground) {
     this.ground = ground
@@ -30,6 +53,14 @@ export class AirfieldObjects {
         mesh.geometry?.dispose()
       })
     }
+    this.footings = []
+    this.barriers = null
+    this.next = 0
+    this.rounds = 0
+    const footingAt = (e: number, n: number): number => {
+      this.footings.push({ e, n, own: this.ground(e, n), lift: 0, finest: Infinity, read: false })
+      return this.footings.length - 1
+    }
     this.socks = (placed.windsocks ?? []).map((w) => {
       const [e, n] = w.position
       const sock = new Windsock(w.heightM)
@@ -37,8 +68,76 @@ export class AirfieldObjects {
       this.group.add(sock.group)
       return sock
     })
+    this.sockFootings = (placed.windsocks ?? []).map((w) => this.footings[footingAt(w.position[0], w.position[1])])
     const barriers = placed.barriers ?? []
-    if (barriers.length) this.group.add(buildBarriers(barriers, this.ground))
+    if (barriers.length) {
+      // one footing for each metre or so of wall or fence
+      const known = new Map<string, number>()
+      const built = buildBarriers(barriers, this.ground, (e, n) => {
+        const key = `${Math.round(e)},${Math.round(n)}`
+        let id = known.get(key)
+        if (id === undefined) known.set(key, (id = footingAt(e, n)))
+        return id
+      })
+      // they move up and down with the ground they are stood on, so do not judge what is in view by where they began
+      built.mesh.frustumCulled = false
+      this.barriers = { mesh: built.mesh, base: (built.mesh.geometry.attributes.position.array as Float32Array).slice(), footing: built.footing }
+      this.group.add(built.mesh)
+    }
+    if (this.footings.length) {
+      this.middle = [this.footings.reduce((sum, f) => sum + f.e, 0) / this.footings.length, this.footings.reduce((sum, f) => sum + f.n, 0) / this.footings.length]
+    }
+  }
+
+  /**
+   * Stand everything on another surface, such as Google's ground, whose height differs from
+   * the sim's by a few metres here and there; or, with null, back on the sim's own. (Left on
+   * the sim's own heights over Google's ground, fences floated in the air where Google's
+   * was lower.) Finding the other surface's height is slow, so only a few places are read
+   * each frame, going round them all in turn: quickly until each has been read once, then
+   * slowly, to pick up finer tiles as they arrive. A reading is used only if it comes from a
+   * tile as fine as the finest yet seen there, so nothing hops when a coarser tile is swapped
+   * in for a moment. `e` and `n` are where the aircraft is: far from the airfield nothing is read.
+   */
+  standOn(surface: Surface | null, e = 0, n = 0) {
+    if (!this.footings.length) return
+    let moved = false
+    if (!surface) {
+      for (const f of this.footings) {
+        moved ||= f.lift !== 0
+        f.lift = 0
+        f.finest = Infinity
+        f.read = false
+      }
+      this.rounds = 0
+    } else {
+      if (Math.hypot(e - this.middle[0], n - this.middle[1]) > 4000) return
+      // the first time round, eight a frame; after that two, which is every place every few seconds
+      for (let k = this.rounds === 0 ? 8 : 2; k > 0; k--) {
+        const f = this.footings[this.next]
+        this.next = (this.next + 1) % this.footings.length
+        if (this.next === 0) this.rounds++
+        const there = surface(f.e, f.n)
+        if (!there) continue // nothing loaded there yet: try again next time round
+        f.read = true
+        // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
+        if (Math.abs(there.height - f.own) > 25 || there.across > f.finest * 1.05) continue
+        f.finest = Math.min(f.finest, there.across)
+        const lift = there.height - f.own
+        if (Math.abs(lift - f.lift) > 0.02) {
+          f.lift = lift
+          moved = true
+        }
+      }
+    }
+    if (!moved) return
+    this.socks.forEach((sock, i) => (sock.group.position.y = this.sockFootings[i].own + this.sockFootings[i].lift))
+    if (this.barriers) {
+      const { mesh, base, footing } = this.barriers
+      const at = mesh.geometry.attributes.position as THREE.BufferAttribute
+      for (let v = 0; v < footing.length; v++) at.setY(v, base[v * 3 + 1] + this.footings[footing[v]].lift)
+      at.needsUpdate = true
+    }
   }
 
   update(timeS: number, wind: { e: number; n: number }) {
@@ -115,16 +214,21 @@ const STYLES: Record<BarrierKind, Style> = {
   fence: { halfWidth: 0.025, top: new THREE.Color(0x7a6a55), side: new THREE.Color(0x5d5142) },
 }
 
+/** A corner of the mesh, and the footing it stands on. */
+type Corner = THREE.Vector3 & { footing: number }
+
 class Builder {
   positions: number[] = []
   colours: number[] = []
   indices: number[] = []
+  footings: number[] = []
 
-  quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, colour: THREE.Color, shade: number) {
+  quad(a: Corner, b: Corner, c: Corner, d: Corner, colour: THREE.Color, shade: number) {
     const base = this.positions.length / 3
     for (const v of [a, b, c, d]) {
       this.positions.push(v.x, v.y, v.z)
       this.colours.push(colour.r * shade, colour.g * shade, colour.b * shade)
+      this.footings.push(v.footing)
     }
     this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
@@ -143,7 +247,7 @@ function resample(points: Point[], step: number): Point[] {
 }
 
 /** A long box following the ground: from `from` to `to` metres above it, `halfWidth` either side of the line. */
-function ribbon(b: Builder, path: Point[], ground: Ground, style: Style, halfWidth: number, from: number, to: number, seed: number) {
+function ribbon(b: Builder, path: Point[], ground: Ground, footingAt: (e: number, n: number) => number, style: Style, halfWidth: number, from: number, to: number, seed: number) {
   let rnd = seed
   const rand = () => ((rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296)
   const section = path.map((p, i) => {
@@ -152,7 +256,8 @@ function ribbon(b: Builder, path: Point[], ground: Ground, style: Style, halfWid
     const len = Math.hypot(next[0] - prev[0], next[1] - prev[1]) || 1
     const [ae, an] = [(-(next[1] - prev[1]) / len) * halfWidth, ((next[0] - prev[0]) / len) * halfWidth]
     const y = ground(p[0], p[1])
-    const at = (side: number, h: number) => new THREE.Vector3(p[0] + ae * side, y + h, -(p[1] + an * side))
+    const footing = footingAt(p[0], p[1])
+    const at = (side: number, h: number): Corner => Object.assign(new THREE.Vector3(p[0] + ae * side, y + h, -(p[1] + an * side)), { footing })
     return { lb: at(1, from), lt: at(1, to), rt: at(-1, to), rb: at(-1, from) }
   })
   for (let i = 0; i < section.length - 1; i++) {
@@ -167,7 +272,7 @@ function ribbon(b: Builder, path: Point[], ground: Ground, style: Style, halfWid
   b.quad(last.lb, last.lt, last.rt, last.rb, style.side, 0.95)
 }
 
-function buildBarriers(barriers: NonNullable<Pack['barriers']>, ground: Ground): THREE.Mesh {
+function buildBarriers(barriers: NonNullable<Pack['barriers']>, ground: Ground, footingAt: (e: number, n: number) => number): { mesh: THREE.Mesh; footing: Uint32Array } {
   const b = new Builder()
   barriers.forEach((barrier, index) => {
     if (barrier.points.length < 2) return
@@ -177,19 +282,19 @@ function buildBarriers(barriers: NonNullable<Pack['barriers']>, ground: Ground):
       // posts every 2.5 m, with a top rail and a middle rail between them
       const posts = resample(barrier.points, 2.5)
       for (const [e, n] of posts) {
-        ribbon(b, [[e - 0.045, n], [e + 0.045, n]], ground, style, 0.045, -0.3, h, index)
+        ribbon(b, [[e - 0.045, n], [e + 0.045, n]], ground, footingAt, style, 0.045, -0.3, h, index)
       }
       const path = resample(barrier.points, 2.5)
-      ribbon(b, path, ground, style, style.halfWidth, h * 0.88, h * 0.88 + 0.07, index + 1)
-      ribbon(b, path, ground, style, style.halfWidth, h * 0.45, h * 0.45 + 0.07, index + 2)
+      ribbon(b, path, ground, footingAt, style, style.halfWidth, h * 0.88, h * 0.88 + 0.07, index + 1)
+      ribbon(b, path, ground, footingAt, style, style.halfWidth, h * 0.45, h * 0.45 + 0.07, index + 2)
     } else {
       // sunk a little into the ground so there are no gaps on a slope
-      ribbon(b, resample(barrier.points, 2), ground, style, style.halfWidth, -0.4, h, index * 7 + 1)
+      ribbon(b, resample(barrier.points, 2), ground, footingAt, style, style.halfWidth, -0.4, h, index * 7 + 1)
     }
   })
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(b.positions, 3))
   geo.setAttribute('color', new THREE.Float32BufferAttribute(b.colours, 3))
   geo.setIndex(b.indices)
-  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))
+  return { mesh: new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), footing: Uint32Array.from(b.footings) }
 }

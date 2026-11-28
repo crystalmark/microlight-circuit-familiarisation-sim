@@ -252,6 +252,7 @@ async function start() {
     if (!google) {
       landscape?.showAll()
       features?.standOn(null, 0)
+      objects.standOn(null)
     }
     groundSelect.value = which
     if (announce) {
@@ -574,6 +575,7 @@ async function start() {
         const surface = (e: number, n: number) => ground3d.surfaceAt(e, n)
         landscape?.matchGoogle(dt, model.e, model.n, surface, world.groundHeight)
         features?.standOn(surface, dt)
+        objects.standOn(surface, model.e, model.n)
       }
       if (google.failed) {
         const why = google.failed

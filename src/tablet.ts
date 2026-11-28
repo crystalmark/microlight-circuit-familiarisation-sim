@@ -68,6 +68,19 @@ export class Tablet {
   private readonly canvas = document.createElement('canvas')
   private readonly c: CanvasRenderingContext2D
   private readonly texture: THREE.CanvasTexture
+  /**
+   * Lettering and lines that belong to places on the ground: runway numbers, the line home,
+   * the newest bit of trail. They are redrawn ten times a second like the rest, but between
+   * redraws the graphics chip carries them along with the ground under them. (Left to step
+   * ten times a second over a map that glides, they jittered against it.)
+   */
+  private readonly labels = document.createElement('canvas')
+  private readonly labelPen: CanvasRenderingContext2D
+  private readonly labelTexture: THREE.CanvasTexture
+  /** Whichever of the two layers is being drawn on now. */
+  private pen: CanvasRenderingContext2D
+  /** Where the aircraft was, and which way it pointed, when the lettering was last drawn. */
+  private drawnAt = { e: 0, n: 0, nose: 0 }
   /** The ground: photos, runways, the guidance line and the trail, north-up. */
   private readonly sheet = document.createElement('canvas')
   private readonly sheetTexture: THREE.CanvasTexture
@@ -78,6 +91,9 @@ export class Tablet {
   private readonly uniforms = {
     uMap: { value: null as THREE.Texture | null },
     uOver: { value: null as THREE.Texture | null },
+    uLabels: { value: null as THREE.Texture | null },
+    uRot0: { value: new THREE.Vector2(1, 0) },
+    uDelta: { value: new THREE.Vector2(0, 0) },
     uRot: { value: new THREE.Vector2(1, 0) },
     uOffset: { value: new THREE.Vector2(SHEET / 2, SHEET / 2) },
     uAircraft: { value: new THREE.Vector2(W / 2, (H - STRIP) * 0.68) },
@@ -122,6 +138,15 @@ export class Tablet {
     this.texture.anisotropy = anisotropy
     // see-through edges of lettering blend cleanly this way, with no dark fringe
     this.texture.premultiplyAlpha = true
+    this.pen = this.c
+    this.labels.width = W
+    this.labels.height = H
+    this.labelPen = this.labels.getContext('2d')!
+    this.labelTexture = new THREE.CanvasTexture(this.labels)
+    this.labelTexture.colorSpace = THREE.SRGBColorSpace
+    this.labelTexture.anisotropy = anisotropy
+    this.labelTexture.premultiplyAlpha = true
+    this.uniforms.uLabels.value = this.labelTexture
     this.sheet.width = this.sheet.height = SHEET
     this.sheetTexture = new THREE.CanvasTexture(this.sheet)
     this.sheetTexture.colorSpace = THREE.SRGBColorSpace
@@ -149,34 +174,49 @@ export class Tablet {
       uniforms: this.uniforms,
       vertexShader: `
         uniform vec2 uRot;
+        uniform vec2 uRot0;
+        uniform vec2 uDelta;
         uniform vec2 uOffset;
         uniform vec2 uAircraft;
         uniform vec2 uScreen;
         uniform float uSize;
         varying vec2 vUv;
         varying vec2 vMapUv;
+        varying vec2 vLabelUv;
         void main() {
           vUv = uv;
+          // this point of the screen, as pixels from the aircraft's place on it, turned north-up
           vec2 s = vec2(uv.x * uScreen.x, (1.0 - uv.y) * uScreen.y) - uAircraft;
-          vec2 p = (uOffset + vec2(uRot.x * s.x - uRot.y * s.y, uRot.y * s.x + uRot.x * s.y)) / uSize;
+          vec2 north = vec2(uRot.x * s.x - uRot.y * s.y, uRot.y * s.x + uRot.x * s.y);
+          vec2 p = (uOffset + north) / uSize;
           vMapUv = vec2(p.x, 1.0 - p.y);
+          // where that same piece of ground was on the screen when the lettering was drawn
+          vec2 then = north + uDelta;
+          vec2 was = vec2(uRot0.x * then.x + uRot0.y * then.y, -uRot0.y * then.x + uRot0.x * then.y) + uAircraft;
+          vLabelUv = vec2(was.x / uScreen.x, 1.0 - was.y / uScreen.y);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
         uniform sampler2D uMap;
         uniform sampler2D uOver;
+        uniform sampler2D uLabels;
         varying vec2 vUv;
         varying vec2 vMapUv;
+        varying vec2 vLabelUv;
         void main() {
-          vec3 ground = texture2D(uMap, vMapUv).rgb;
+          vec3 colour = texture2D(uMap, vMapUv).rgb;
+          vec4 label = texture2D(uLabels, vLabelUv);
+          if (vLabelUv.x < 0.0 || vLabelUv.x > 1.0 || vLabelUv.y < 0.0 || vLabelUv.y > 1.0) label = vec4(0.0);
+          colour = colour * (1.0 - label.a) + label.rgb;
           vec4 over = texture2D(uOver, vUv);
-          gl_FragColor = vec4(ground * (1.0 - over.a) + over.rgb, 1.0);
+          gl_FragColor = vec4(colour * (1.0 - over.a) + over.rgb, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     })
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), face)
-    screen.position.z = 0.0048
+    // well clear of the body's own face, so the two can never fight over which is in front
+    screen.position.z = 0.0065
     this.group.add(body, screen)
   }
 
@@ -260,13 +300,21 @@ export class Tablet {
     const s = this.sheetAt
     const room = SHEET / 2 - REACH
     const off = s ? Math.max(Math.abs(model.e - s.e), Math.abs(model.n - s.n)) * scale : Infinity
-    const moreTrail = !!s && this.trail.length !== s.trail && this.sinceSheet > TRAIL_S
-    if (!s || this.sheetStale || s.scale !== scale || off > room || moreTrail) {
-      // centred a little ahead, so it lasts longer before the next one
+    if (!s || this.sheetStale || s.scale !== scale || off > room) {
+      // Centred a little ahead, so it lasts longer before the next one; and on a whole number
+      // of sheet pixels, so that the photo falls on the pixels exactly as it did last time.
+      // (Off that grid, every redraw shifted the photo's detail by a fraction of a pixel:
+      // the whole map seemed to flicker each time.)
       const lead = this.groundSpeed > 5 ? (room * 0.6) / scale : 0
-      this.drawSheet(model.e + Math.sin(this.track) * lead, model.n + Math.cos(this.track) * lead, scale)
+      const snap = (v: number) => Math.round(v * scale) / scale
+      this.drawSheet(snap(model.e + Math.sin(this.track) * lead), snap(model.n + Math.cos(this.track) * lead), scale)
       this.sheetTexture.needsUpdate = true
       this.sheetStale = false
+      this.sinceSheet = 0
+    } else if (this.trail.length !== s.trail && this.sinceSheet > TRAIL_S) {
+      // more trail: add just the new stretch to the sheet as it stands, leaving the photo alone
+      this.addTrail(s)
+      this.sheetTexture.needsUpdate = true
       this.sinceSheet = 0
     }
     const drawn = this.sheetAt!
@@ -278,7 +326,32 @@ export class Tablet {
       this.since = 0
       this.draw(model)
       this.texture.needsUpdate = true
+      this.labelTexture.needsUpdate = true
+      this.drawnAt = { e: model.e, n: model.n, nose: model.nose }
     }
+    // carry the ground's lettering along with the ground until it is next redrawn
+    this.uniforms.uRot0.value.set(Math.cos(this.drawnAt.nose), Math.sin(this.drawnAt.nose))
+    this.uniforms.uDelta.value.set((model.e - this.drawnAt.e) * scale, -(model.n - this.drawnAt.n) * scale)
+  }
+
+  /** Draw the trail noted since the sheet was last touched onto it, without redrawing anything else. */
+  private addTrail(sheet: { e: number; n: number; scale: number; trail: number }) {
+    const c = this.sheet.getContext('2d')!
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.strokeStyle = TRAIL
+    c.lineWidth = 3
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
+    c.setLineDash([])
+    c.beginPath()
+    for (let i = Math.max(0, sheet.trail - 1); i < this.trail.length; i++) {
+      const x = SHEET / 2 + (this.trail[i][0] - sheet.e) * sheet.scale
+      const y = SHEET / 2 - (this.trail[i][1] - sheet.n) * sheet.scale
+      if (i === Math.max(0, sheet.trail - 1)) c.moveTo(x, y)
+      else c.lineTo(x, y)
+    }
+    c.stroke()
+    sheet.trail = this.trail.length
   }
 
   /** The ground, north-up, with the point (e, n) at the middle of the sheet. */
@@ -369,7 +442,7 @@ export class Tablet {
   }
 
   private draw(model: FlightModel) {
-    const c = this.c
+    let c = (this.pen = this.c)
     const pack = this.scenery.pack
     const across = ZOOMS[this.zoom]
     const scale = W / across // pixels to the metre
@@ -401,6 +474,13 @@ export class Tablet {
     c.stroke()
     c.setLineDash([])
     this.label(`${ringNm} nm`, ax + ringNm * NM * scale * 0.71 + 6, ay - ringNm * NM * scale * 0.71 - 6, 19, 'left')
+
+    // From here to the line home, things that belong to places on the ground: on their own layer.
+    c = this.pen = this.labelPen
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, W, H)
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
 
     // the number at each end of each runway (the strips themselves are on the ground sheet)
     for (const rw of pack.runways) {
@@ -455,6 +535,9 @@ export class Tablet {
     }
     const onScreen = hx > 20 && hx < W - 20 && hy > 60 && hy < H - STRIP - 10
     if (onScreen && across > 4000) this.label(pack.name, hx, hy - 26, 21, 'center')
+
+    // back to the layer that stays put on the screen
+    c = this.pen = this.c
 
     // which way the aircraft is pointing, and which way it is actually going over the ground
     c.strokeStyle = 'rgba(255, 255, 255, 0.85)'
@@ -642,7 +725,7 @@ export class Tablet {
 
   /** Text on a dark pill, for names and distances over the photo. */
   private label(s: string, x: number, y: number, size: number, align: CanvasTextAlign) {
-    const c = this.c
+    const c = this.pen
     c.font = `600 ${size}px system-ui, sans-serif`
     const w = c.measureText(s).width + 10
     const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
@@ -652,7 +735,7 @@ export class Tablet {
   }
 
   private text(s: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign) {
-    const c = this.c
+    const c = this.pen
     c.font = `600 ${size}px system-ui, sans-serif`
     c.fillStyle = colour
     c.textAlign = align

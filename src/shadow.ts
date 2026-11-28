@@ -75,6 +75,11 @@ export class AircraftShadow {
     this.mesh.frustumCulled = false
   }
 
+  /** Move the sun: `sun` points from the ground towards it. */
+  setSun(sun: THREE.Vector3) {
+    this.towards.copy(sun).normalize()
+  }
+
   /**
    * Put the shadow where the sun throws it. `ground` is the height of the ground the wheels
    * use; `lift` is how far the ground you see sits above that (Google's ground, a metre or

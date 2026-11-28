@@ -10,7 +10,8 @@ type Point = [number, number]
 type Ground = (e: number, n: number) => number
 /** Another surface to stand things on, such as Google's ground: its height at a point and how big the tile there is. */
 type Surface = (e: number, n: number) => { height: number; across: number } | null
-export type Placed = Pick<Pack, 'windsocks' | 'barriers'>
+/** What to stand on the ground. Giving the runways as well puts white markers down their edges. */
+export type Placed = Pick<Pack, 'windsocks' | 'barriers'> & { runways?: Pack['runways'] }
 
 /**
  * A place something stands, about a metre across. Everything built there shares it: the
@@ -70,10 +71,11 @@ export class AirfieldObjects {
     })
     this.sockFootings = (placed.windsocks ?? []).map((w) => this.footings[footingAt(w.position[0], w.position[1])])
     const barriers = placed.barriers ?? []
-    if (barriers.length) {
+    const runways = placed.runways ?? []
+    if (barriers.length || runways.length) {
       // one footing for each metre or so of wall or fence
       const known = new Map<string, number>()
-      const built = buildBarriers(barriers, this.ground, (e, n) => {
+      const built = buildBarriers(barriers, runways, this.ground, (e, n) => {
         const key = `${Math.round(e)},${Math.round(n)}`
         let id = known.get(key)
         if (id === undefined) known.set(key, (id = footingAt(e, n)))
@@ -272,8 +274,45 @@ function ribbon(b: Builder, path: Point[], ground: Ground, footingAt: (e: number
   b.quad(last.lb, last.lt, last.rt, last.rb, style.side, 0.95)
 }
 
-function buildBarriers(barriers: NonNullable<Pack['barriers']>, ground: Ground, footingAt: (e: number, n: number) => number): { mesh: THREE.Mesh; footing: Uint32Array } {
+/** How far apart the white markers down a runway's edges are, metres, and how far outside the edge they sit. */
+export const MARKER_EVERY_M = 20
+const MARKER_OUTSIDE_M = 0.5
+const MARKER: Style = { halfWidth: 0.2, top: new THREE.Color(0xf6f6f2), side: new THREE.Color(0xd9d9d2) }
+
+/**
+ * White markers down both edges of each runway: low boxes a metre long, 40 cm wide and 30 cm
+ * high, like the tent markers many grass strips have. They are the same size and the same
+ * distance apart everywhere, so how big they look, how far apart they seem and how fast they
+ * go by say how high you are and how fast you are coming down, right to the ground.
+ */
+function edgeMarkers(b: Builder, runways: NonNullable<Pack['runways']>, ground: Ground, footingAt: (e: number, n: number) => number) {
+  runways.forEach((rw, index) => {
+    const [a, z] = rw.ends
+    const length = Math.hypot(z[0] - a[0], z[1] - a[1])
+    if (length < 1) return
+    const along: Point = [(z[0] - a[0]) / length, (z[1] - a[1]) / length]
+    const out = rw.widthM / 2 + MARKER_OUTSIDE_M
+    // evenly spaced, with one at each end
+    const gaps = Math.max(1, Math.round(length / MARKER_EVERY_M))
+    for (let i = 0; i <= gaps; i++) {
+      const d = (i / gaps) * length
+      for (const side of [-1, 1]) {
+        const e = a[0] + along[0] * d + along[1] * out * side
+        const n = a[1] + along[1] * d - along[0] * out * side
+        ribbon(b, [[e - along[0] * 0.5, n - along[1] * 0.5], [e + along[0] * 0.5, n + along[1] * 0.5]], ground, footingAt, MARKER, MARKER.halfWidth, -0.15, 0.3, index * 131 + i * 2 + side)
+      }
+    }
+  })
+}
+
+function buildBarriers(
+  barriers: NonNullable<Pack['barriers']>,
+  runways: NonNullable<Pack['runways']>,
+  ground: Ground,
+  footingAt: (e: number, n: number) => number,
+): { mesh: THREE.Mesh; footing: Uint32Array } {
   const b = new Builder()
+  edgeMarkers(b, runways, ground, footingAt)
   barriers.forEach((barrier, index) => {
     if (barrier.points.length < 2) return
     const style = STYLES[barrier.kind]

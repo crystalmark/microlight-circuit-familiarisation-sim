@@ -631,9 +631,11 @@ export class Tablet {
     // bottom strip: the figures
     c.fillStyle = 'rgba(10, 16, 20, 0.82)'
     c.fillRect(0, H - STRIP, W, STRIP)
+    const wheels = (model.u - this.scenery.groundHeight(model.e, model.n)) * FT
     const cells: [string, string][] = [
       ['GROUND', `${Math.round(this.groundSpeed * MPH)} mph`],
-      ['ALTITUDE', `${Math.round((model.u * FT) / 10) * 10} ft`],
+      // close to the ground it is the wheels' height that matters, to the foot
+      wheels < 50 && !model.onGround ? ['WHEELS', `${Math.round(wheels)} ft up`] : ['ALTITUDE', `${Math.round((model.u * FT) / 10) * 10} ft`],
       ['TRACK', this.groundSpeed > 3 ? `${pad3((this.track * 180) / Math.PI)}°` : '---'],
       ['TO ' + pack.name.toUpperCase(), `${(homeDist / NM).toFixed(1)} nm  ${pad3(homeBearing)}°`],
     ]

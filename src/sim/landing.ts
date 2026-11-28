@@ -18,6 +18,14 @@ export interface RunwayLike {
   ends: [Point, Point]
 }
 
+/**
+ * How far the wheels have to come back off the ground for it to count as a bounce, metres
+ * (about a foot). Touching down at flying speed, the wing is still carrying the aircraft and
+ * the wheels skim: they leave the ground by an inch or two and come back, sometimes several
+ * times, as the speed goes. That is one landing, not a string of bounces.
+ */
+export const BOUNCE_M = 0.3
+
 /** Where on a runway the wheels came down. */
 export interface Spot {
   /** The runway number being landed on, for example "29". */

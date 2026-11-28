@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { QUIK_R, quikR } from '../src/sim/aircraft.ts'
 import { FlightModel, type Controls, type World } from '../src/sim/flightModel.ts'
 import { ground, type SurfaceKind } from '../src/sim/surface.ts'
+import { BOUNCE_M } from '../src/sim/landing.ts'
 
 const MPH = 2.23694
 const FPM = 196.85
@@ -159,11 +160,14 @@ test('take-off one up, bar fully forward: off in 4 to 5 s, then nearly 60 mph lo
   assert.ok(highest * FT < 30, 'stays low while accelerating')
 })
 
-test('take-off two up, bar fully forward: off in 6 to 7 s', () => {
+test('take-off two up, bar fully forward: off in about 6 s', () => {
   const calm = unstick(new FlightModel(quikR(2)), runway11(0))
   const breeze = unstick(new FlightModel(quikR(2)), runway11(6))
   console.log(`  at maximum weight: ${calm.seconds.toFixed(1)} s and ${calm.run.toFixed(0)} m in a calm, ${breeze.seconds.toFixed(1)} s and ${breeze.run.toFixed(0)} m into 6 kt`)
-  assert.ok(breeze.seconds > 5.5 && breeze.seconds < 7 && calm.seconds < 8)
+  // "About 6 s even with a passenger", from the owner's videos, with no wind given. (The
+  // floor was 5.5 s into 6 kt. Setting the solo weight to the owner's own 347 kg meant more
+  // thrust to match his track, which takes 0.3 s off this.)
+  assert.ok(breeze.seconds > 5 && breeze.seconds < 7 && calm.seconds > 5.5 && calm.seconds < 8)
 })
 
 test('at 5,400 rpm, the most for longer than a take-off, it still climbs well', () => {
@@ -534,8 +538,8 @@ test('landing into wind: once the wheels are down it stays down, slows and stops
 // speed comes off, so the wheels touch as slowly as it will fly with the bar on the front strut.
 
 /** Settled in the glide at `mph` with the throttle closed, then put at a height above flat ground. */
-function gliding(mph: number, heightFt: number): FlightModel {
-  const m = new FlightModel(QUIK_R)
+function gliding(mph: number, heightFt: number, spec = QUIK_R): FlightModel {
+  const m = new FlightModel(spec)
   m.reset(0, 0, 0, flat)
   m.onGround = false
   m.u = 900
@@ -591,8 +595,8 @@ test('the hold-off: a practised pilot floats it for a few seconds and touches at
 
 test('the hold-off: a steady push with no correcting settles on if it is slow, and balloons only a little if it is hurried', () => {
   // levelled off at 2 ft at 58 mph; the bar then goes to the strut at a steady rate
-  const push = (seconds: number) => {
-    const m = gliding(58, 2)
+  const push = (seconds: number, spec = QUIK_R) => {
+    const m = gliding(58, 2, spec)
     m.gamma = 0
     const from = m.barFor(58 / MPH, 0)
     let top = 0
@@ -602,12 +606,20 @@ test('the hold-off: a steady push with no correcting settles on if it is slow, a
     }
     return { top, mph: m.touchdown!.airMs * MPH, sink: m.touchdown!.sinkMs * FPM, crashed: m.crashed }
   }
-  const [hurried, brisk, slow] = [3, 4.5, 6].map(push)
+  // first as the wing itself behaves, without the help near the ground
+  const bare = { ...QUIK_R, flareAssist: 0 }
+  const [hurried, brisk, slow] = [3, 4.5, 6].map((s) => push(s, bare))
   console.log(`  bar to the strut over 3, 4.5 and 6 s: up to ${[hurried, brisk, slow].map((p) => p.top.toFixed(0)).join(', ')} ft; down at ${[hurried, brisk, slow].map((p) => `${p.mph.toFixed(0)} mph ${p.sink.toFixed(0)} ft/min`).join(', ')}`)
   assert.ok(slow.top < 2.5 && slow.sink < 200 && slow.mph < 40, 'slowly: it settles on at minimum speed')
   assert.ok(brisk.top < 6 && brisk.crashed === null, 'a little quick: a small balloon and a firm arrival')
   // (before the bar pushed back, this went up to 27 ft, ran out of speed and broke the undercarriage)
   assert.ok(hurried.top < 10 && hurried.crashed === null, 'hurried: a balloon, but not to the height of a house')
+  // and with the help with the hold-off, which is how it is flown: no balloon, and no worse than firm
+  const [h, b, s] = [3, 4.5, 6].map((seconds) => push(seconds))
+  console.log(`  with the help: up to ${[h, b, s].map((p) => p.top.toFixed(0)).join(', ')} ft; down at ${[h, b, s].map((p) => `${p.mph.toFixed(0)} mph ${p.sink.toFixed(0)} ft/min`).join(', ')}`)
+  assert.ok(h.top < 2.5 && b.top < 2.5, 'it floats level and does not go back up')
+  assert.ok(h.sink < 300 && b.sink < 300, 'and settles from where it was')
+  assert.ok(Math.abs(s.sink - slow.sink) < 5 && Math.abs(s.mph - slow.mph) < 1, 'a push made at the right rate is not changed')
 })
 
 test('slow, with the throttle closed, it comes down quickly: the wing drags hard near the stall', () => {
@@ -619,4 +631,46 @@ test('slow, with the throttle closed, it comes down quickly: the wing drags hard
   console.log(`  ${sinks.map((s) => `${s.sink.toFixed(0)} ft/min at ${s.mph.toFixed(0)} mph`).join(', ')}`)
   assert.ok(sinks[0].sink > 450 && sinks[0].sink < 600)
   assert.ok(sinks[1].sink > 600 && sinks[1].sink < 800, 'at 42 mph it is coming down faster than at 52, not slower')
+})
+
+test('wheels skimming after a fast touchdown is one landing; coming a few feet back up is a bounce', () => {
+  // from the glide at 58 mph, at `at` ft the bar goes to `to` over `over` seconds and is held there
+  const land = (at: number, to: number, over: number, spec = QUIK_R) => {
+    const m = gliding(58, 40, spec)
+    const from = m.barFor(58 / MPH, 0)
+    let bar = from
+    let began = -1
+    let t = 0
+    for (; t < 60 && !m.onGround && !m.crashed; t += DT) {
+      if (began < 0 && m.u * FT < at) began = t
+      if (began >= 0) bar = from + (to - from) * Math.min(1, (t - began) / over)
+      fly(m, DT, { pitch: bar })
+    }
+    // the six seconds after the first touch: how often it touches again, and how high it gets
+    const first = m.touchdown!.count
+    let rose = 0
+    let bounces = 0
+    let top = 0
+    let count = first
+    for (t = 0; t < 6 && !m.crashed; t += DT) {
+      fly(m, DT, { pitch: bar })
+      if (!m.onGround) rose = Math.max(rose, m.u)
+      if (m.touchdown!.count !== count) {
+        count = m.touchdown!.count
+        if (rose > BOUNCE_M) bounces++
+        top = Math.max(top, rose)
+        rose = 0
+      }
+    }
+    return { touches: count - first + 1, bounces, top: Math.max(top, rose) * FT, crashed: m.crashed }
+  }
+  const fast = land(12, -0.5, 1.5)
+  // the bar rammed out at 6 ft: without the help with the hold-off it goes back up; with it, it stays down
+  const ballooned = land(6, -1, 1, { ...QUIK_R, flareAssist: 0 })
+  const helped = land(6, -1, 1)
+  console.log(`  bar half out, on at 57 mph: ${fast.touches} touches, never more than ${(fast.top * 12).toFixed(0)} in up, ${fast.bounces} bounces; bar rammed out at 6 ft: back up ${ballooned.top.toFixed(1)} ft, ${ballooned.bounces} bounce (with the help: ${helped.top.toFixed(1)} ft, ${helped.bounces})`)
+  assert.ok(fast.touches > 1 && fast.top < 0.5, 'it skims')
+  assert.equal(fast.bounces, 0)
+  assert.equal(ballooned.bounces, 1)
+  assert.equal(helped.bounces, 0)
 })

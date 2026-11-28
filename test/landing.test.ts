@@ -95,3 +95,37 @@ test('ground effect: close to the ground the wing is helped, and well clear of i
   console.log(`  help from the ground at 1, 5 and 60 ft: ${(low * 100).toFixed(0)}%, ${(mid * 100).toFixed(0)}%, ${(high * 100).toFixed(0)}% off the drag due to lift`)
   assert.ok(low > 0.1 && low < 0.2 && mid < low && mid > 0 && high === 0)
 })
+
+test('the height ticks: none above 30 ft, then faster and higher all the way down', async () => {
+  const { tickFor } = await import('../src/heightCue.ts')
+  assert.equal(tickFor(31), null)
+  const at = [29, 20, 10, 5, 2, 0].map((ft) => tickFor(ft)!)
+  console.log(`  at 29, 20, 10, 5, 2 and 0 ft: a tick every ${at.map((t) => t.every.toFixed(2)).join(', ')} s`)
+  for (let i = 1; i < at.length; i++) {
+    assert.ok(at[i].every <= at[i - 1].every && at[i].hz > at[i - 1].hz)
+  }
+  assert.ok(Math.abs(at[2].every - 1 / 3) < 0.01, 'three a second at 10 ft')
+  assert.equal(at[5].every, 0.1)
+})
+
+test('runway edge markers: a pair at each end and every 20 m or so between, just outside the edges', async () => {
+  // counted from the mesh they are built into: each marker is a box of five faces
+  const THREE = await import('three')
+  const { AirfieldObjects, MARKER_EVERY_M } = await import('../src/objects.ts')
+  const objects = new AirfieldObjects(() => 0)
+  objects.set({ runways: [{ name: '18/36', widthM: 12, ends: [[0, 450], [0, 0]] }] } as never)
+  const mesh = objects.group.children[0] as InstanceType<typeof THREE.Mesh>
+  const at = mesh.geometry.attributes.position
+  const boxes = at.count / 20
+  const gaps = Math.round(450 / MARKER_EVERY_M)
+  assert.equal(boxes, (gaps + 1) * 2)
+  let widest = 0
+  let tallest = -Infinity
+  for (let i = 0; i < at.count; i++) {
+    widest = Math.max(widest, Math.abs(at.getX(i)))
+    tallest = Math.max(tallest, at.getY(i))
+  }
+  console.log(`  ${boxes} markers on a 450 m runway, out to ${widest.toFixed(1)} m from the middle, ${tallest.toFixed(1)} m high`)
+  assert.ok(widest > 6.2 && widest < 7, 'outside a 12 m runway, but only just')
+  assert.ok(Math.abs(tallest - 0.3) < 0.01)
+})

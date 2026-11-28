@@ -4,16 +4,18 @@ import { circuitPath, describeCircuit, describeJoin, directions, overheadFt, ove
 import { CircuitMarkers } from './circuitMarkers'
 import { DEFAULT_CALLSIGN, radioCalls, stationFor, tidyCallsign } from './radio'
 import { RadioPrompter } from './radioPrompt'
+import { HeightCue } from './heightCue'
+import { GroundDetail } from './groundDetail'
 import { Features } from './features'
 import { AircraftShadow } from './shadow'
-import { gradeLanding, spotOn, type Grade } from './sim/landing'
+import { BOUNCE_M, gradeLanding, spotOn, type Grade } from './sim/landing'
 import type { Touchdown } from './sim/flightModel'
 import { GoogleGround } from './googleGround'
 import { Input } from './controls'
 import { Landscape } from './landscape'
 import { AirfieldObjects } from './objects'
 import { Scenery } from './scenery'
-import { quikR } from './sim/aircraft'
+import { TANK_L, loadedKg, quikR, tidyLoad, type Load } from './sim/aircraft'
 import { FlightModel, type World } from './sim/flightModel'
 import { describe, ground, type SurfaceKind } from './sim/surface'
 import { HORIZON, makeSky } from './sky'
@@ -24,8 +26,23 @@ const params = new URLSearchParams(location.search)
 const isHeadset = /OculusBrowser|Quest/i.test(navigator.userAgent)
 const quality = params.get('q') ?? (isHeadset ? 'low' : 'high')
 const KT = 0.514444
-// ?crew=2 flies at maximum weight; otherwise one person on board
-const aircraft = quikR(params.get('crew') === '2' ? 2 : 1)
+/** The sun's bearing, degrees clockwise from the way the runway in use is landed on, and its height above the horizon. */
+const SUN_ROUND_DEG = 155
+const SUN_UP_DEG = 18
+// What is on board: the aircraft's empty weight, the pilot and the petrol. They are typed
+// into the page and remembered; ?empty=235&pilot=90&fuel=30 (kg, kg, litres) sets them too.
+// ?crew=2 flies at maximum weight; otherwise one person on board.
+const twoUp = params.get('crew') === '2'
+let load: Load = (() => {
+  let kept: Partial<Record<keyof Load, unknown>> = {}
+  try {
+    kept = JSON.parse(localStorage.getItem('load') ?? '{}')
+  } catch {
+    // nothing remembered
+  }
+  return tidyLoad({ emptyKg: params.get('empty') ?? kept.emptyKg, pilotKg: params.get('pilot') ?? kept.pilotKg, fuelL: params.get('fuel') ?? kept.fuelL })
+})()
+const aircraft = quikR(twoUp ? 2 : 1, load)
 
 // Which airfield: the one in the address, else the one flown last time, else Oxenhope.
 let remembered: string | null = null
@@ -114,7 +131,8 @@ const rays = [0, 1].map((i) => {
 
 const sun = new THREE.Vector3(-0.4, 0.55, 0.5)
 const sky = makeSky(sun)
-scene.add(sky, ...cockpitLights(sun))
+const lights = cockpitLights(sun)
+scene.add(sky, ...lights)
 const trike = new Trike(renderer.capabilities.getMaxAnisotropy())
 rig.add(trike.group)
 
@@ -206,7 +224,8 @@ async function start() {
 
   // windsocks, walls, fences and hedges placed on the map page
   const objects = new AirfieldObjects((e, n) => scenery.groundHeight(e, n))
-  objects.set(scenery.pack)
+  // with white markers down the runways' edges, to judge height by; ?markers=0 leaves them out
+  objects.set(params.get('markers') === '0' ? { windsocks: scenery.pack.windsocks, barriers: scenery.pack.barriers } : scenery.pack)
   scene.add(objects.group)
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyO') outlines.visible = !outlines.visible
@@ -309,12 +328,57 @@ async function start() {
   // the aircraft's shadow on the ground; ?shadow=0 leaves it off
   const shadow = new AircraftShadow(sun)
   if (params.get('shadow') !== '0') scene.add(shadow.mesh)
+  // grass-sized flecks on the ground close to the aircraft, to judge the last few feet by; ?detail=0 leaves them off
+  const detail = params.get('detail') === '0' ? null : new GroundDetail(renderer.capabilities.getMaxAnisotropy())
+  if (detail) scene.add(detail.mesh)
   const input = new Input(renderer, grips, rays)
   // the moving map on the dash; ?map=0 leaves it off
   const tablet = params.get('map') === '0' ? null : new Tablet(scenery, renderer.capabilities.getMaxAnisotropy())
   if (tablet) trike.mountTablet(tablet.group)
   // which radio call is due, for the plaque beside the radio
   const prompter = new RadioPrompter()
+  // Ticks as the wheels near the ground on landing: on unless switched off on the page (or ?ticks=0).
+  const heightCue = new HeightCue()
+  renderer.xr.addEventListener('sessionstart', () => heightCue.wake())
+  const cueBox = document.getElementById('heightCue') as HTMLInputElement
+  try {
+    heightCue.enabled = (params.get('ticks') ?? localStorage.getItem('ticks') ?? '1') !== '0'
+  } catch {
+    heightCue.enabled = params.get('ticks') !== '0'
+  }
+  cueBox.checked = heightCue.enabled
+  // Help with the hold-off: on unless switched off on the page (or ?flarehelp=0). See flareAssist in the flight model.
+  const assistBox = document.getElementById('flareAssist') as HTMLInputElement
+  const assistFull = aircraft.flareAssist
+  let assistOn = params.get('flarehelp') !== '0'
+  try {
+    assistOn = (params.get('flarehelp') ?? localStorage.getItem('flarehelp') ?? '1') !== '0'
+  } catch {
+    // nothing remembered
+  }
+  const setAssist = (on: boolean) => {
+    aircraft.flareAssist = on ? assistFull : 0
+    assistBox.checked = on
+  }
+  setAssist(assistOn)
+  assistBox.addEventListener('change', () => {
+    setAssist(assistBox.checked)
+    assistBox.blur()
+    try {
+      localStorage.setItem('flarehelp', assistBox.checked ? '1' : '0')
+    } catch {
+      // not remembered, but it still applies now
+    }
+  })
+  cueBox.addEventListener('change', () => {
+    heightCue.enabled = cueBox.checked
+    cueBox.blur()
+    try {
+      localStorage.setItem('ticks', cueBox.checked ? '1' : '0')
+    } catch {
+      // not remembered, but it still applies now
+    }
+  })
   let startPoint: { position: [number, number]; heading: number } = scenery.pack.start
   const reset = () => {
     model.reset(startPoint.position[0], startPoint.position[1], startPoint.heading, world)
@@ -416,7 +480,35 @@ async function start() {
   }
   const startFor = (i: number) => startPoints[i] ?? startPoint
   const sameStart = (a: typeof startPoint, b: typeof startPoint) => a.position[0] === b.position[0] && a.position[1] === b.position[1] && a.heading === b.heading
+  // Start again on short final instead (F, or Y in the headset): 300 m before the runway
+  // the guidance is for, on the glide with the throttle closed at 60 mph, about 120 ft up. It
+  // is for practising the landing itself, twenty in the time one circuit takes. After a
+  // crash from one of these you go back onto final, not to the runway.
+  let lastStart: 'runway' | 'final' = 'runway'
+  const FINAL_OUT_M = 300
+  const startOnFinal = (afterCrash = false) => {
+    const c = circuits[circuit >= 0 ? circuit : nearestCircuit(startPoint)]
+    if (!c) return
+    const d = c.direction
+    const track = (d.heading * Math.PI) / 180
+    const e = d.from[0] - Math.sin(track) * FINAL_OUT_M
+    const n = d.from[1] - Math.cos(track) * FINAL_OUT_M
+    const ias = 60 / 2.23694
+    // throttle closed at this speed it comes down about 1 in 10.5: aim 90 m into the runway, which leaves a little in hand
+    const slope = 1 / 10.5
+    reset()
+    model.startInAir(e, n, c.height + (FINAL_OUT_M + 90) * slope, d.heading, ias, -Math.atan(slope), world)
+    lastStart = 'final'
+    if (!afterCrash) {
+      msg.textContent = `On final for runway ${d.number}: ${FINAL_OUT_M} m out, throttle closed`
+      msg.style.display = 'block'
+      setTimeout(() => (msg.style.display = 'none'), 3000)
+      tablet?.setNotice(`On final, runway ${d.number}`, [`${FINAL_OUT_M} m out, throttle closed, 60 mph`], '#ffe9a8', 4)
+    }
+  }
   const restart = (afterCrash = false) => {
+    if (afterCrash && lastStart === 'final') return startOnFinal(true)
+    lastStart = 'runway'
     const from = startFor(circuit)
     const moved = !sameStart(from, startPoint)
     startPoint = from
@@ -429,8 +521,24 @@ async function start() {
       setTimeout(() => (msg.style.display = 'none'), 2500)
     }
   }
+  // The sun is put where it does most good for the runway in use: behind and to the right
+  // of the approach and fairly low, so that the aircraft's shadow lies on the ground ahead
+  // and to the left, in view all the way down final and through the hold-off. The shadow is
+  // the best cue for height there is, and with the sun in one fixed place it was out of
+  // sight on most runways. ?sun=fixed leaves it in the south-west as before.
+  const aimSun = (runwayHeading: number) => {
+    if (params.get('sun') === 'fixed') return
+    const bearing = ((runwayHeading + SUN_ROUND_DEG) * Math.PI) / 180
+    const up = (SUN_UP_DEG * Math.PI) / 180
+    sun.set(Math.sin(bearing) * Math.cos(up), Math.sin(up), -Math.cos(bearing) * Math.cos(up))
+    ;(sky.material as THREE.ShaderMaterial).uniforms.sun.value.copy(sun)
+    lights[0].position.copy(sun).multiplyScalar(100)
+    shadow.setSun(sun)
+  }
   const showCircuit = (announce: boolean) => {
     const c = circuits[circuit]
+    const inUse = c ?? circuits[nearestCircuit(startPoint)]
+    if (inUse) aimSun(inUse.direction.heading)
     // some airfields' own circuits say the textbook overhead join is not to be offered
     const noJoin = c?.direction.pattern?.overheadJoin === false
     const join = guidanceKind === 'overhead-join' && !noJoin
@@ -470,6 +578,35 @@ async function start() {
     }
   }
   showCircuit(false)
+  // The weights on board: changing one changes the weight it flies at there and then, and the fuel gauge.
+  const loaded = document.getElementById('loaded')!
+  const loadBoxes = (['emptyKg', 'pilotKg', 'fuelL'] as const).map((key) => ({ key, box: document.getElementById(key) as HTMLInputElement }))
+  const showLoad = () => {
+    for (const { key, box } of loadBoxes) box.value = String(load[key])
+    aircraft.massKg = quikR(twoUp ? 2 : 1, load).massKg
+    trike.dashboard.setFuel(load.fuelL / TANK_L)
+    const solo = Math.round(loadedKg(load))
+    const over = aircraft.massKg > aircraft.mtowKg + 0.5 ? ` · over the ${aircraft.mtowKg} kg maximum` : ''
+    loaded.textContent = twoUp ? `${solo} kg solo · two up ${Math.round(aircraft.massKg)} kg${over}` : `${solo} kg all up${over}`
+    loaded.style.color = over ? '#ffb347' : ''
+  }
+  showLoad()
+  for (const { key, box } of loadBoxes) {
+    // typing here must not also fly the aircraft or pick a runway: the keys stop at the box
+    for (const kind of ['keydown', 'keyup'] as const) box.addEventListener(kind, (e) => e.stopPropagation())
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') box.blur()
+    })
+    box.addEventListener('change', () => {
+      load = tidyLoad({ ...load, [key]: box.value })
+      try {
+        localStorage.setItem('load', JSON.stringify(load))
+      } catch {
+        // not remembered, but it still applies now
+      }
+      showLoad()
+    })
+  }
   const callsignBox = document.getElementById('callsign') as HTMLInputElement
   callsignBox.value = callsign
   // typing here must not also fly the aircraft: the keys stop at the box
@@ -493,6 +630,7 @@ async function start() {
     const pick = startPoints[Number(e.code.replace('Digit', '')) - 1]
     if (!e.code.startsWith('Digit') || !pick) return
     startPoint = pick
+    lastStart = 'runway'
     if (circuit >= 0) {
       circuit = nearestCircuit(pick)
       showCircuit(false)
@@ -519,11 +657,12 @@ async function start() {
   let carry = 0
   let crashedFor = 0
   let sincePrompt = 1
-  const landing: { seen: Touchdown | null; first: Touchdown | null; worst: Touchdown | null; bounces: number; at: number; crash: string; hide: number } = {
+  const landing: { seen: Touchdown | null; first: Touchdown | null; worst: Touchdown | null; bounces: number; rose: number; at: number; crash: string; hide: number } = {
     seen: null,
     first: null,
     worst: null,
     bounces: 0,
+    rose: 0,
     at: -Infinity,
     crash: '',
     hide: 0,
@@ -552,13 +691,18 @@ async function start() {
       // with no reason given looks like a fault. So the map says why, and goes on saying it
       // for a few seconds after the restart.
       const [what, how] = model.crashed.split(': ')
-      const back = circuits[circuit] ? `Back to runway ${circuits[circuit].direction.number}` : 'Back to the runway'
+      const back = lastStart === 'final' ? 'Back onto final' : circuits[circuit] ? `Back to runway ${circuits[circuit].direction.number}` : 'Back to the runway'
       tablet?.setNotice(what, [how, detail, back].filter(Boolean), '#ff5a4f', 6)
     }
     if (input.resetRequested || crashedFor > 3) {
       restart(crashedFor > 3)
       crashedFor = 0
       input.resetRequested = false
+    }
+    if (input.finalRequested) {
+      startOnFinal()
+      crashedFor = 0
+      input.finalRequested = false
     }
 
     carry += paused ? 0 : dt
@@ -567,15 +711,19 @@ async function start() {
       carry -= STEP
     }
 
-    // How did that landing go? Judged as the wheels meet the ground; if it leaves the ground
-    // again within a few seconds, that is a bounce, and the worst arrival of the lot is the one that counts.
+    // How did that landing go? Judged as the wheels meet the ground. If they meet it again
+    // within a few seconds it is the same landing, and the worst arrival of the lot is the one
+    // that counts. It is a bounce only if it came well off the ground in between: the wheels
+    // skimming an inch or two as the speed goes is not one (see BOUNCE_M).
+    if (!model.onGround) landing.rose = Math.max(landing.rose, model.u - world.groundHeight(model.e, model.n))
     const touched = model.touchdown
     if (touched && touched !== landing.seen) {
       landing.seen = touched
-      const bounce = landing.first !== null && now / 1000 - landing.at < 6
-      landing.bounces = bounce ? landing.bounces + 1 : 0
-      if (!bounce || !landing.first) landing.first = touched
-      landing.worst = bounce && landing.worst && landing.worst.sinkMs > touched.sinkMs ? landing.worst : touched
+      const again = landing.first !== null && now / 1000 - landing.at < 6
+      landing.bounces = again ? landing.bounces + (landing.rose > BOUNCE_M ? 1 : 0) : 0
+      landing.rose = 0
+      if (!again || !landing.first) landing.first = touched
+      landing.worst = again && landing.worst && landing.worst.sinkMs > touched.sinkMs ? landing.worst : touched
       landing.at = now / 1000
       const report = gradeLanding(landing.worst, aircraft, spotOn(landing.first, scenery.pack.runways), landing.bounces)
       if (model.crashed) {
@@ -599,6 +747,7 @@ async function start() {
     sky.position.copy(rig.position)
     markers.face(rig.position)
     shadow.update(model, world.groundHeight, google ? google.under : 0)
+    detail?.update(model.e, model.n, model.u, world.groundHeight, google ? google.under : 0)
     trike.update(dt, model, input.out, input.barAt, input.barHome)
     if (input.circuitRequested) {
       circuit = circuit + 1 >= circuits.length ? -1 : circuit + 1
@@ -615,6 +764,7 @@ async function start() {
     if (input.zoomRequested) tablet?.zoomBy(input.zoomRequested)
     input.zoomRequested = 0
     tablet?.update(paused ? 0 : dt, model)
+    if (!paused) heightCue.update(dt, model.u - world.groundHeight(model.e, model.n), model.onGround)
     // the call that is due is looked at five times a second, which is plenty
     sincePrompt += paused ? 0 : dt
     if (sincePrompt >= 0.2) {
@@ -652,7 +802,7 @@ async function start() {
       fpsClock = 0
       const agl = model.u - world.groundHeight(model.e, model.n)
       hud.textContent =
-        `${aircraft.name}${aircraft.massKg > aircraft.soloMassKg ? ' (two up)' : ''}   ${model.onGround ? `on ${describe(surfaceAt(model.e, model.n), wet)}` : model.stalled ? 'STALLED' : 'flying'}` +
+        `${aircraft.name} ${Math.round(aircraft.massKg)} kg${twoUp ? ' (two up)' : ''}   ${model.onGround ? `on ${describe(surfaceAt(model.e, model.n), wet)}` : model.stalled ? 'STALLED' : 'flying'}` +
         // how the wind lies across the nose, and on the wheels whether it is getting under the wing
         `   wind ${String(Math.round(windFrom) % 360 || 360).padStart(3, '0')}/${Math.round(windKt)}${acrossText(model)}\n` +
         `airspeed ${(model.ias * 2.23694).toFixed(0).padStart(3)} mph    altitude ${(model.u * 3.28084).toFixed(0).padStart(5)} ft` +

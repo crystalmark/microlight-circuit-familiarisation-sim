@@ -46,12 +46,18 @@ In the headset:
   flies hands-off, which is how to see what speed and climb a given rpm gives.
 - **A** or **X** recentres the view. Pressed while holding the bar, it also
   makes where your hands are the bar's neutral place.
+- A compass is clamped to the front strut, below where the bar meets the strut
+  and just left of the moving map. It reads like a real one: the figures run
+  backwards (flying north, 33 is to the right of the line and 3 to the left),
+  and it shows where the nose points, not the track over the ground
+  (`src/compass.ts`).
 - The radio's screen on the panel shows what the sim is reading from the bar,
   for example "40% BACK" or "HANDS OFF".
 - Pull the bar in to speed up, push out to slow down; move it left to roll right.
 - Right stick up/down: hand throttle. Right trigger: foot throttle.
 - Left stick: nosewheel steering. Left trigger: brake.
-- **B** or **Y**: back to the runway the circuit shown is for (see Circuit guidance).
+- **B**: back to the runway the circuit shown is for (see Circuit guidance).
+- **Y**: onto short final for that runway, to practise the landing (see Practising the landing).
 
 The headset draws for sharpness, so the instruments can be read from the seat.
 If it struggles, add `?sharp=1&foveation=1` to the address to trade sharpness
@@ -252,7 +258,7 @@ Full-throttle thrust and drag are fitted to a SkyDemon track of a real flight:
   pushes back harder the faster you are going for where it is, so nobody
   gets it to the strut at 55 mph, but hands in a headset feel nothing and
   can. Pushed to the strut over six seconds with no correcting it settles on
-  at 34 mph; over three seconds it balloons 7 ft and arrives heavily (it used
+  gently at about 39 mph; over three seconds it balloons 6 ft and arrives heavily (it used
   to go up 27 ft and break the undercarriage). Steady flight is unchanged by
   this, so the speeds for each bar position above still hold. The slow-speed
   drag fades out as the engine drives, because on full throttle the real
@@ -319,7 +325,10 @@ take, about 415 ft/min:
 It also gives the airspeed and ground speed, where on the runway you came down
 (how far in, how far off the middle, how much is left), and remarks on a
 touchdown that was fast, banked, bounced, short, long or off the runway. A
-bounce or a wing well down marks the grade down. Drift sideways is only marked
+bounce or a wing well down marks the grade down. A bounce means the wheels
+coming a foot or more back off the ground: touching down at flying speed they
+skim an inch or two for a moment, and that is not counted (it used to be, so
+even a well held-off landing was "bounced once" and a fast one "heavy"). Drift sideways is only marked
 down from about 8 kt of wind across, since a flexwing lands pointing the way
 it flies and the pilot cannot fly the drift off.
 
@@ -548,6 +557,92 @@ left-hand circuit at 1,000 ft unless the runway has been told otherwise, and
 it takes no account of a field's own joining rules: some airfields do not
 allow overhead joins at all.
 
+### Practising the landing
+
+Two aids for the last few feet, which are harder to judge in a headset than in
+the aircraft.
+
+- **Start on short final.** **F** (in the headset, **Y**) puts you 300 m
+  before the runway the guidance is for, about 120 ft up, at 60 mph with the
+  throttle closed and the nose set off for any crosswind: half a minute to
+  the wheels, so the landing can be flown twenty times in the time one
+  circuit takes. Hold the bar a little out to keep it at 60; hands-off it
+  speeds up and comes down short. After a crash from one of these you go back
+  onto final, not to the runway.
+- **Height ticks.** Below 30 ft on the way down a tick sounds, faster and
+  higher the nearer the wheels are to the ground: one a second at 30 ft,
+  three a second at 10 ft, ten a second from 3 ft down, like a parking
+  sensor. A real flexwing has nothing of the kind; it is there so that the
+  round-out can be flown looking at the far end of the runway. Taking off is
+  silent. The tick box on the page (or `?ticks=0`) turns it off
+  (`src/heightCue.ts`). The moving map's ALTITUDE figure also becomes the
+  wheels' height, to the foot, below 50 ft.
+
+- **White markers down the runway edges.** Low white boxes, a metre long,
+  every 20 m down both edges of every runway, like the tent markers many
+  grass strips have. They are all the same size and the same distance apart,
+  so how big they look and how fast they go by say how high you are and how
+  fast you are coming down. On Google's ground they are stood on its surface,
+  as the fences are. `?markers=0` leaves them out.
+- **Grass under the wheels.** The ground is a photo at a few tens of
+  centimetres to the pixel, so from a few feet up it is a blur with nothing
+  for the eye to fix on. Out to about 45 m from the aircraft it now has a
+  grain of grass-sized light and dark flecks laid over it, which only lighten
+  and darken what is there. It fades out with distance and height and is gone
+  by 200 ft. `?detail=0` leaves it off (`src/groundDetail.ts`).
+- **The sun follows the runway in use.** The aircraft's shadow is the best
+  height cue there is, but with the sun fixed in the south-west it was out of
+  sight on most runways. The sun is now put behind and to the right of the
+  approach to the runway the guidance is for, 18° up, so the shadow lies on
+  the ground ahead and to the left all the way down final, growing as you
+  come down and sliding in under the nose over the last few feet. Changing
+  the guidance to another runway moves the sun. `?sun=fixed` puts it back.
+  (The trees and buildings keep their own shading, lit from the south-west.)
+- **Help with the hold-off.** In the real aircraft the bar gets heavy as it
+  is pushed out at speed and you feel the aircraft start to rise, so a
+  balloon is caught as it begins. A headset gives neither. So within a few
+  feet of the ground with the throttle closed, lift to spare still stops the
+  descent but mostly does not turn into a climb: the aircraft floats level
+  and loses its speed there. It is at full strength below 1 m, has faded out
+  by 6 m (20 ft), and any power above a slow idle turns it off, so a
+  go-around climbs away. The tick box on the page (or `?flarehelp=0`) turns
+  it off, which is the wing as it really behaves.
+
+What the help does, from level at 2 ft and 58 mph with the bar pushed to the
+strut at a steady rate (`test/flight.test.ts`):
+
+| Bar to the strut over | Without the help | With it |
+|---|---|---|
+| 6 seconds | no balloon, down at 43 ft/min | the same |
+| 4.5 seconds | up 4 ft, down at 384 ft/min (heavy) | no balloon, 223 ft/min (good) |
+| 3 seconds | up 6 ft, down at 512 ft/min (damaging) | no balloon, 244 ft/min (firm) |
+
+It does not help with rounding out too high: flare at 20 ft and it still runs
+out of speed up there and drops.
+
+### Weights on board
+
+The page has three boxes under the callsign: the aircraft's empty weight, the
+pilot (dressed to fly) and the petrol in litres. They default to the owner's
+own figures, 235 kg, 90 kg and 30 litres, which come to 347 kg, and are
+remembered. `?empty=235&pilot=90&fuel=30` in the address sets them too. The
+total is shown beside them, in amber if it is over the 409 kg maximum.
+
+The weight it flies at is the sum (petrol at 0.72 kg a litre), and it changes
+as soon as a box does. A heavier load takes longer to leave the ground, climbs
+less, and flies, stalls and lands faster; hands-off it trims faster too, as a
+flexwing does. For example, bar fully out in a calm it is off in 3.7 s at
+307 kg, 4.6 s at 347 kg and 5.7 s at 392 kg (`test/load.test.ts`). The fuel
+gauge shows the petrol against a 65 litre tank (a figure to be checked).
+`?crew=2` still flies at maximum weight.
+
+Not modelled: fuel is not burnt, so the weight does not change in flight, and
+where the weight sits (pilot, passenger, fuel) makes no difference to the trim.
+
+The model's figures were fitted to the owner's flights, which were flown at
+his weight, so 347 kg is the weight they are right at (`src/sim/aircraft.ts`
+has the history).
+
 ### Radio calls
 
 The call for each leg is prompted in two places.
@@ -629,7 +724,7 @@ turning, and how a sloping runway changes the take-off and landing roll.
 - `src/controls.ts` keyboard and VR controllers to bar, throttle, steering, brake.
 - `src/bar.ts` hand positions to bar input, for the headset.
 - `src/trike.ts` the aircraft you see from the seat: wing, control frame, pod, wheels, engine. `src/trikeParts.ts` has the shapes it is built from.
-- `src/dashboard.ts` the instrument panel; `src/tablet.ts` the moving map on the dash; `src/shadow.ts` the aircraft's shadow.
+- `src/dashboard.ts` the instrument panel; `src/compass.ts` the compass on the front strut; `src/tablet.ts` the moving map on the dash; `src/shadow.ts` the aircraft's shadow.
 - `src/circuit.ts` each runway's circuit and overhead join; `src/circuitMarkers.ts` draws them in the sky.
 - `src/googleGround.ts` Google's 3D tiles as the ground you see (see below).
 - `src/objects.ts` windsocks, walls, fences and hedges.

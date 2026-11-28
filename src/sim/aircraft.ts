@@ -2,6 +2,48 @@ import type { AircraftSpec } from './flightModel'
 
 const MPH = 0.44704
 
+/** What a litre of petrol weighs, kg. */
+export const PETROL_KG_PER_L = 0.72
+
+/**
+ * What is on board. The defaults are the owner's own figures (28 November 2026): the
+ * aircraft weighs 235 kg empty, he is 85 kg and wears about 5 kg of flying kit, and there
+ * are usually about 30 litres of petrol in it. That is 346.6 kg, and it is the weight the
+ * flight model's figures are fitted at.
+ */
+export interface Load {
+  /** The aircraft with nobody in it and no fuel, kg. */
+  emptyKg: number
+  /** The pilot, dressed to fly, kg. */
+  pilotKg: number
+  /** Petrol on board, litres. */
+  fuelL: number
+}
+export const DEFAULT_LOAD: Load = { emptyKg: 235, pilotKg: 90, fuelL: 30 }
+/** The most each can be set to, and the least: wide enough for any pilot and a full or empty tank. */
+export const LOAD_LIMITS: Record<keyof Load, [number, number]> = { emptyKg: [180, 300], pilotKg: [40, 150], fuelL: [0, 65] }
+/** The tank, litres: 65 on the QuikR, a figure from memory, to be checked. It only sets what the fuel gauge shows. */
+export const TANK_L = 65
+
+/**
+ * A load from whatever was typed or remembered: anything missing or not a number falls back
+ * to the default, and each figure is kept within its limits.
+ */
+export function tidyLoad(given: Partial<Record<keyof Load, unknown>> | null | undefined): Load {
+  const load = { ...DEFAULT_LOAD }
+  for (const key of Object.keys(load) as (keyof Load)[]) {
+    const raw = given?.[key]
+    const value = raw === null || raw === undefined || raw === '' ? Number.NaN : Number(raw)
+    const [least, most] = LOAD_LIMITS[key]
+    if (Number.isFinite(value)) load[key] = Math.round(Math.min(most, Math.max(least, value)) * 10) / 10
+  }
+  return load
+}
+
+/** The weight it flies at with that on board, kg. */
+export const loadedKg = (load: Load) => load.emptyKg + load.pilotKg + load.fuelL * PETROL_KG_PER_L
+const FITTED_KG = loadedKg(DEFAULT_LOAD)
+
 // P&M QuikR with a Rotax 912S.
 //
 // Fitted to the owner's own aircraft:
@@ -84,6 +126,16 @@ const MPH = 0.44704
 //   * The wing took 0.8 s to follow the bar, which near the ground means pushing, seeing
 //     nothing happen, pushing more, and then getting all of it at once. Now 0.5 s.
 //
+// - And on weight (28 November 2026). All of the above was fitted with the aircraft taken to
+//   weigh 335 kg with one on board, a guess. The owner's figures: 235 kg empty, himself 85 kg
+//   and about 5 kg of kit, and usually about 30 litres of petrol: 346.6 kg. The flights the
+//   figures come from were flown at that weight, so the weight is now that and the fit has
+//   been made again to give the same figures: full-throttle thrust up by the same 3.5%
+//   (staticThrustN 2,560 to 2,650), and the two lift coefficients that mark a speed
+//   (highLiftCl, pushFromCl) up to keep their speeds. The stall with one on board moves from
+//   34.4 to 35.0 mph. The weights are now set on the page (Load, below); the fit is not
+//   redone for them, so a heavier load simply flies as a heavier aircraft.
+//
 // - Full throttle shows 5,800 rpm. That is for take-off only: beyond the take-off the
 //   pilot should use no more than 5,400.
 //
@@ -92,11 +144,11 @@ const MPH = 0.44704
 // Best glide works out at about 10:1.
 export const QUIK_R: AircraftSpec = {
   name: 'P&M QuikR 912S',
-  massKg: 335,
+  massKg: FITTED_KG,
   mtowKg: 409,
   wingAreaM2: 10.6,
   stallAtMtowMs: 38 * MPH,
-  soloMassKg: 335,
+  soloMassKg: FITTED_KG,
   trimMs: 75 * MPH,
   fastMs: 95 * MPH,
   idleFastMs: 85 * MPH,
@@ -106,8 +158,8 @@ export const QUIK_R: AircraftSpec = {
   k: 0.061,
   barInDragK: 1.9,
   highLiftDragK: 0.16,
-  highLiftCl: 0.6,
-  staticThrustN: 2560,
+  highLiftCl: 0.62,
+  staticThrustN: 2650,
   thrustFadeMs: 20,
   thrustHoldMs: 34.5,
   thrustRise: 0.8,
@@ -123,7 +175,10 @@ export const QUIK_R: AircraftSpec = {
   barSettleS: 0.5,
   pathShare: 0.5,
   pushAsForce: 1,
-  pushFromCl: 0.75,
+  pushFromCl: 0.80,
+  flareAssist: 1,
+  flareAssistFullM: 1,
+  flareAssistTopM: 6,
   handsOffSettleS: 4.5,
   spanM: 8.4,
   wingHeightM: 3.2,
@@ -146,7 +201,13 @@ export const QUIK_R: AircraftSpec = {
   eyeHeightM: 1.3,
 }
 
-/** The same aircraft loaded for one or two people. */
-export function quikR(crew: 1 | 2): AircraftSpec {
-  return crew === 2 ? { ...QUIK_R, massKg: QUIK_R.mtowKg } : QUIK_R
+/**
+ * The aircraft loaded as given. With a passenger it is taken to be at its maximum weight,
+ * or heavier still if the load without one is already over that. The trim, and everything
+ * else that was fitted, stays as it was fitted at the owner's own weight (soloMassKg), so
+ * a heavier aircraft flies and stalls faster and climbs less, as a real one does.
+ */
+export function quikR(crew: 1 | 2, load: Load = DEFAULT_LOAD): AircraftSpec {
+  const solo = loadedKg(load)
+  return { ...QUIK_R, massKg: crew === 2 ? Math.max(QUIK_R.mtowKg, solo) : solo }
 }

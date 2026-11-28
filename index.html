@@ -24,12 +24,18 @@
       <b>Airfield</b> <select id="airfield"></select><br />
       <b>Ground</b> <select id="ground"><option value="own">Own scenery</option><option value="google">Google 3D</option></select><br />
       <b>Callsign</b> <input id="callsign" size="8" maxlength="8" spellcheck="false" autocomplete="off" style="font:inherit;text-transform:uppercase" /><br />
+      <b>Weights</b> <span id="loaded"></span><br />
+      aircraft <input id="emptyKg" type="number" step="1" style="font:inherit;width:4.4em" /> kg &nbsp;
+      pilot <input id="pilotKg" type="number" step="1" style="font:inherit;width:4.4em" /> kg<br />
+      fuel <input id="fuelL" type="number" step="1" style="font:inherit;width:4.4em" /> litres<br />
+      <label><input id="heightCue" type="checkbox" /> Height ticks below 30 ft on landing</label><br />
+      <label><input id="flareAssist" type="checkbox" /> Help with the hold-off (less ballooning)</label><br />
       <b>Keyboard</b><br />
       Arrows: bar (down = push out, nose up)<br />
       W / S: engine rpm up / down (Shift: faster)<br />
       Z / X: steer &nbsp; B: brake<br />
       Drag mouse: look &nbsp; R: back to the runway<br />
-      the circuit shown is for<br />
+      the circuit shown is for &nbsp; F: onto short final<br />
       1, 2, 3…: start from each runway end &nbsp; P: pause<br />
       [ and ]: map shows more / less ground<br />
       C: next runway's circuit, then none<br />
@@ -46,8 +52,9 @@
       Right trigger: foot throttle<br />
       Left stick: steer; forward / back zooms the map;<br />
       press it in for the next circuit.<br />
-      Left trigger: brake. B or Y: back to the runway<br />
-      the circuit shown is for
+      Left trigger: brake. B: back to the runway<br />
+      the circuit shown is for. Y: onto short final<br />
+      for it, to practise the landing
     </div>
     <div id="msg"></div>
     <div id="credit"></div>

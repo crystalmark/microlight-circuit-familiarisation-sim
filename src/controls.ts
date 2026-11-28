@@ -18,6 +18,8 @@ export class Input {
   readonly out: Controls = { pitch: 0, roll: 0, throttle: 0, steer: 0, brake: 0 }
   /** Set for one frame when the pilot asks for it. */
   resetRequested = false
+  /** Start again on short final for the runway the guidance is for: F, or Y in the headset. */
+  finalRequested = false
   recentreRequested = false
   /** Set for one frame to make the map show more ground (+1) or less (-1). */
   zoomRequested = 0
@@ -63,6 +65,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       this.keys.add(e.code)
       if (e.code === 'KeyR') this.resetRequested = true
+      if (e.code === 'KeyF') this.finalRequested = true
       if (e.code === 'KeyC') this.circuitRequested = true
       if (e.code === 'KeyJ') this.joinRequested = true
       if (e.code === 'BracketRight' || e.code === 'Equal') this.zoomRequested = -1
@@ -126,7 +129,11 @@ export class Input {
           if (this.pressed('zoomOut', stickY > 0.7 && Math.abs(stickX) < 0.5)) this.zoomRequested = 1
         }
         if (this.pressed(src.handedness + 'a', pad.buttons[4]?.pressed)) this.calibrate()
-        if (this.pressed(src.handedness + 'b', pad.buttons[5]?.pressed)) this.resetRequested = true
+        // B (right hand): back to the runway. Y (left hand): onto short final, to practise the landing.
+        if (this.pressed(src.handedness + 'b', pad.buttons[5]?.pressed)) {
+          if (src.handedness === 'left') this.finalRequested = true
+          else this.resetRequested = true
+        }
       }
 
       const tracked = this.grips.some((g) => g.visible)

@@ -498,6 +498,8 @@ export class Dashboard {
   private station = ''
   private callsign = ''
   private prompt: Prompt | null = null
+  /** How full the tank is, 0 to 1, for the gauge. */
+  private fuel = 0.46
   /** What the radio is tuned to: SafetyCom until the airfield's own is set. */
   private frequency = SAFETYCOM
   // slow-moving engine readings
@@ -511,6 +513,11 @@ export class Dashboard {
     this.panel.needsUpdate = true
     this.callsign = registration
     this.drawPlaque()
+  }
+
+  /** How full the tank is, 0 (empty) to 1 (full), for the fuel gauge. */
+  setFuel(fraction: number) {
+    this.fuel = Math.max(0, Math.min(1, fraction))
   }
 
   /** Who is being called, as spoken: "East Fortune Radio", "Troutbeck Traffic". It heads the plaque. */
@@ -602,7 +609,7 @@ export class Dashboard {
     this.coolantC += (78 + 22 * power - this.coolantC) * Math.min(1, dt / 45)
     this.oilC += (86 + 22 * power - this.oilC) * Math.min(1, dt / 90)
     this.egtC += (540 + 260 * power - this.egtC) * Math.min(1, dt / 4)
-    turn('fuel', sweep(0.75, 0, 1, -62, 62))
+    turn('fuel', sweep(this.fuel, 0, 1, -62, 62))
     turn('oilPressure', sweep(2 + 3 * power, 0, 10, -105, 105))
     turn('coolant', sweep(this.coolantC, 50, 150, -75, 75))
     turn('oilTemp', sweep(this.oilC, 50, 150, -75, 75))

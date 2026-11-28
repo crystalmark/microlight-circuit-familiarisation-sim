@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { DEFAULT_NEUTRAL, FRONT_STRUT } from './bar'
+import { Compass } from './compass'
 import { Dashboard } from './dashboard'
 import type { Controls, FlightModel } from './sim/flightModel'
 import { Kit, V, blob, box, piping, skin, strut, tube, wheel } from './trikeParts'
@@ -30,6 +31,8 @@ const BAR_HOME = V(DEFAULT_NEUTRAL.x, DEFAULT_NEUTRAL.y, DEFAULT_NEUTRAL.z)
 const BAR_FROM_HANG = BAR_HOME.clone().sub(HANG)
 const BAR_ANGLE = Math.atan2(BAR_FROM_HANG.z, -BAR_FROM_HANG.y)
 const HALF_BAR = 0.68
+/** How high on the front strut the compass is clamped, metres from the eyes (down is negative). */
+const COMPASS_Y = -0.47
 /** How far the keel points up at the front with the bar hands-off. */
 const INCIDENCE = rad(10)
 
@@ -247,6 +250,7 @@ export class Trike {
   private readonly prop = new THREE.Group()
   private readonly throttle = new THREE.Group()
   readonly dashboard: Dashboard
+  readonly compass: Compass
   private readonly target = new THREE.Vector3()
   private readonly reach = new THREE.Vector3()
 
@@ -390,6 +394,18 @@ export class Trike {
     this.dashboard.group.scale.setScalar(1.25)
     this.group.add(this.dashboard.group)
 
+    // The compass, clamped to the front strut on the pilot's side of it. It sits below where
+    // the bar comes to rest against the strut when pushed right out, and so below the view
+    // ahead: level with the moving map, just to the left of it. Leaning back to face the eyes.
+    this.compass = new Compass(anisotropy)
+    const onStrut = V(0, COMPASS_Y, FRONT_STRUT.foot.z + ((COMPASS_Y - FRONT_STRUT.foot.y) / (FRONT_STRUT.top.y - FRONT_STRUT.foot.y)) * (FRONT_STRUT.top.z - FRONT_STRUT.foot.z))
+    this.compass.group.position.copy(onStrut).add(V(0, 0.012, 0.062))
+    this.compass.group.rotation.x = -0.5
+    this.group.add(this.compass.group)
+    const clamp = new Kit()
+    clamp.add(new THREE.MeshLambertMaterial({ color: 0x17191c }), tube(onStrut, this.compass.group.position, 0.012), blob(onStrut, 0.024, 0.022, 0.024))
+    this.triangles += clamp.into(this.group)
+
     this.update(0, null, { pitch: 0, roll: 0, throttle: 0, steer: 0, brake: 0 })
   }
 
@@ -441,6 +457,7 @@ export class Trike {
       // the engine turns the propeller through a 2.43:1 gearbox
       this.prop.rotation.z += (model.rpm / 2.43 / 60) * Math.PI * 2 * dt
       this.dashboard.update(dt, model, controls)
+      this.compass.update(dt, model.nose)
     }
   }
 }

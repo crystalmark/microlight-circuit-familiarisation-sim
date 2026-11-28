@@ -122,6 +122,19 @@ export interface AircraftSpec {
   pushAsForce: number
   /** The lift coefficient, about that of the approach, up to which a push is taken at its full value. */
   pushFromCl: number
+  /**
+   * Help with the hold-off, 0 (none) to 1. In the real aircraft the bar gets heavy as it is
+   * pushed out at speed and the pilot feels the aircraft start to rise, so a balloon is
+   * caught as it begins. A headset gives neither, and the same push goes on to a balloon of
+   * several feet and a heavy arrival from the top of it. So within a few feet of the ground
+   * with the throttle closed, lift to spare still stops the descent but mostly does not turn
+   * into a climb: the aircraft floats level and loses its speed there. It is at full
+   * strength below flareAssistFullM and has faded out by flareAssistTopM, and any power
+   * above a slow idle turns it off, so a go-around climbs away as it should.
+   */
+  flareAssist: number
+  flareAssistFullM: number
+  flareAssistTopM: number
   /** Roughly how long a let-go bar takes to float back to its hands-off place, seconds. */
   handsOffSettleS: number
   /** Wing span, and how high the wing is above the ground with the wheels on it, metres: for ground effect. */
@@ -210,6 +223,8 @@ export class FlightModel {
   touchdown: Touchdown | null = null
   /** How much the ground is helping the wing now, 0 (well clear of it) to about 0.15 (wheels on it). */
   cushion = 0
+  /** Wheels above the ground, metres. */
+  private agl = 0
   /** Rate of climb, m/s. */
   climb = 0
 
@@ -274,6 +289,28 @@ export class FlightModel {
     this.crashed = null
     this.touchdown = null
     this.cushion = 0
+  }
+
+  /**
+   * Put it in the air already flying, throttle closed: for starting on final approach.
+   * `headingDeg` is the way it is to travel over the ground, so in a crosswind the nose is
+   * set off into wind by the crab that holds that track. `ias` is airspeed, m/s; `gamma`
+   * the angle of the path through the air, radians (down is negative).
+   */
+  startInAir(e: number, n: number, u: number, headingDeg: number, ias: number, gamma: number, world: World) {
+    this.reset(e, n, headingDeg, world)
+    const track = (headingDeg * Math.PI) / 180
+    // the wind across the track, + from the left; the nose goes that way to cancel it
+    const across = world.wind.e * Math.cos(track) - world.wind.n * Math.sin(track)
+    this.heading = (track - Math.asin(clamp(across / ias, -0.7, 0.7)) + 2 * Math.PI) % (2 * Math.PI)
+    this.nose = this.heading
+    this.onGround = false
+    this.u = Math.max(u, world.groundHeight(e, n) + 5)
+    this.v = ias
+    this.gamma = gamma
+    this.climb = ias * Math.sin(gamma)
+    // the wing already at the angle that carries it at this speed, so it does not lurch
+    this.cl = Math.min(this.clMax, (this.spec.massKg * G) / (0.5 * this.density() * ias * ias * this.spec.wingAreaM2))
   }
 
   /**
@@ -393,7 +430,8 @@ export class FlightModel {
     const over = Math.max(0, this.cl - this.clMax)
     const clEff = this.cl - over * 1.6
     const flattened = Math.max(0, this.clTrim - clEff)
-    this.cushion = this.groundEffect(this.onGround ? 0 : this.u - world.groundHeight(this.e, this.n))
+    this.agl = this.onGround ? 0 : this.u - world.groundHeight(this.e, this.n)
+    this.cushion = this.groundEffect(this.agl)
     const steep = Math.max(0, clEff - s.highLiftCl)
     // The slow-speed drag is at its full value with the throttle closed and fades away as the
     // engine drives: see highLiftDragK. It is left off on the wheels, where the trike holds
@@ -443,7 +481,16 @@ export class FlightModel {
     this.v = Math.max(3, this.v + speeding * dt)
     // a pushed-out bar bends the path upwards less than its position alone would: see pushAsForce
     const spare = lift * Math.cos(this.bank) - m * G * cg
-    const give = spare > 0 ? lerp(1, clamp(s.pushFromCl / this.cl, 0, 1), s.pushAsForce) : 1
+    let give = spare > 0 ? lerp(1, clamp(s.pushFromCl / this.cl, 0, 1), s.pushAsForce) : 1
+    // Close to the ground with the throttle closed, lift to spare stops the descent but is
+    // kept from turning into a climb: see flareAssist.
+    const idle = 1 - clamp(this.power / 0.5, 0, 1)
+    const held = s.flareAssist * idle * clamp(1 - (this.agl - s.flareAssistFullM) / (s.flareAssistTopM - s.flareAssistFullM), 0, 1)
+    if (held > 0 && this.gamma >= 0) {
+      if (spare > 0) give *= 1 - held
+      // and what climb there already is dies away
+      this.gamma -= this.gamma * held * Math.min(1, dt / 0.35)
+    }
     this.gamma = clamp(this.gamma + ((s.pathShare * give * spare) / (m * v)) * dt, -1.3, 1.3)
     this.heading += ((lift * Math.sin(this.bank)) / (m * v * Math.max(cg, 0.2))) * dt
     this.heading = (this.heading + 2 * Math.PI) % (2 * Math.PI)

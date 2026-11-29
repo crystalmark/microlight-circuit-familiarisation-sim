@@ -15,6 +15,23 @@ interface FeatureFile {
 
 type Ground = (e: number, n: number) => number
 
+/**
+ * A turbine's blades are a metre or so wide, which a mile off is less than one pixel of the
+ * headset: the eye picks out a real one turning at that distance, but a drawn one flickers
+ * or is not there. So far-off blades are drawn wider than life, just enough to stay this
+ * wide to the eye (radians), and never more than `WIDEST` times their true width. Close to,
+ * they are their true shape.
+ */
+const BLADE_SEEN = 0.0012
+const WIDEST = 4
+/** A blade's width half-way along, as a share of its length (see `addTurbine`). */
+const BLADE_WIDTH = 0.062
+
+/** How many times wider than life to draw the blades of a rotor of this radius from this far away, metres. */
+export function bladeWidening(distance: number, radius: number): number {
+  return Math.min(WIDEST, Math.max(1, (BLADE_SEEN * distance) / (BLADE_WIDTH * radius)))
+}
+
 const TOWER = new THREE.MeshLambertMaterial({ color: 0xe9ecee })
 const BLADE = new THREE.MeshLambertMaterial({ color: 0xf6f7f8 })
 /** Roughly how each type on show is painted; anything else is pale grey. */
@@ -27,7 +44,7 @@ const PAINT: [RegExp, number, number][] = [
 export class Features {
   readonly group = new THREE.Group()
   triangles = 0
-  private turbines: { head: THREE.Group; rotor: THREE.Group; radius: number }[] = []
+  private turbines: { head: THREE.Group; rotor: THREE.Group; blades: THREE.Mesh; at: THREE.Vector3; radius: number }[] = []
   /** Everything that stands on the ground, with where it stands, the sim's own height there, and the finest tile it has been stood on. */
   private standing: { thing: THREE.Object3D; e: number; n: number; own: number; finest: number }[] = []
   private sinceStood = Infinity
@@ -71,10 +88,14 @@ export class Features {
     return made
   }
 
-  /** Turn each turbine into the wind and spin it. The wind is the way the air is moving, m/s. */
-  update(dt: number, wind: { e: number; n: number }) {
+  /**
+   * Turn each turbine into the wind and spin it. The wind is the way the air is moving, m/s.
+   * `eye` is where it is seen from, in the world's own axes: far-off blades are drawn wider.
+   */
+  update(dt: number, wind: { e: number; n: number }, eye?: THREE.Vector3) {
     const speed = Math.hypot(wind.e, wind.n)
     for (const t of this.turbines) {
+      if (eye) t.blades.morphTargetInfluences![0] = bladeWidening(eye.distanceTo(t.at), t.radius) - 1
       // the rotor is at the front of the head, and the front faces where the wind comes from
       if (speed > 0.3) t.head.rotation.y = Math.atan2(-wind.e, wind.n)
       // blade tips run at about six times the wind, up to 60 m/s; below a light breeze it stands still
@@ -97,14 +118,23 @@ export class Features {
     head.add(new THREE.Mesh(new THREE.BoxGeometry(long * 0.42, long * 0.42, long).translate(0, 0, -long * 0.2), TOWER))
     const spin = new THREE.Group()
     spin.position.z = long * 0.36
-    const blade = new THREE.CylinderGeometry(radius * 0.012, radius * 0.05, radius, 5).scale(1, 1, 0.3).translate(0, radius / 2, 0)
-    const parts = [new THREE.SphereGeometry(long * 0.2, 10, 8).toNonIndexed() as THREE.BufferGeometry]
-    for (let i = 0; i < 3; i++) parts.push(blade.clone().rotateZ((i * 2 * Math.PI) / 3).toNonIndexed())
-    spin.add(new THREE.Mesh(mergeGeometries(parts)!, BLADE))
+    // The rotor twice over: as it is, and with blades twice as wide. Drawn somewhere between
+    // (or beyond) the two according to how far off it is seen from: see `bladeWidening`.
+    const rotorOf = (wider: number) => {
+      const blade = new THREE.CylinderGeometry(radius * 0.012, radius * 0.05, radius, 5).scale(wider, 1, 0.3 * wider).translate(0, radius / 2, 0)
+      const parts = [new THREE.SphereGeometry(long * 0.2, 10, 8).toNonIndexed() as THREE.BufferGeometry]
+      for (let i = 0; i < 3; i++) parts.push(blade.clone().rotateZ((i * 2 * Math.PI) / 3).toNonIndexed())
+      return mergeGeometries(parts)!
+    }
+    const shape = rotorOf(1)
+    shape.morphAttributes.position = [rotorOf(2).attributes.position]
+    const blades = new THREE.Mesh(shape, BLADE)
+    blades.updateMorphTargets()
+    spin.add(blades)
     head.add(spin)
     whole.add(head)
     this.group.add(whole)
-    this.turbines.push({ head, rotor: spin, radius })
+    this.turbines.push({ head, rotor: spin, blades, at: whole.position, radius })
   }
 
   /**

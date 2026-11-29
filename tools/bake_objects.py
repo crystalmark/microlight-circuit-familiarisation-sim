@@ -367,13 +367,17 @@ def main() -> None:
     (out / "buildings.json").write_text(json.dumps(buildings, separators=(",", ":")))
     pack = json.loads((out / "pack.json").read_text())  # re-read: the map page may have saved meanwhile
     pack["trees"], pack["buildings"] = "trees.bin", "buildings.json"
+    import shared_objects
+    # turbines whose size the airfield's file gives are set to that, whatever the survey made of them
+    given = shared_objects.known_turbines(features, cfg, [e_c, n_c])
+    if given:
+        print(f"  {given} wind turbines set from {Path(args[0]).name}", flush=True)
     if features["turbines"] or features["aircraft"]:
         (out / "features.json").write_text(json.dumps(features, separators=(",", ":")))
         pack["features"] = "features.json"
     (out / "pack.json").write_text(json.dumps(pack, indent=1))
     print("wrote", out)
     # and the copy that goes into git for other people, without the colours taken from the photo
-    import shared_objects
     print("shared:", shared_objects.export(out))
 
     if debug:

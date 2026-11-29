@@ -88,6 +88,14 @@
       ]
     }
   ],
+  "turbines": [
+    {
+      "bng": [403946.5, 436563.8],
+      "hubM": 31,
+      "rotorM": 29,
+      "source": "The turbine by the quarry on Black Moor Road. The LIDAR survey does not show it, so its size is judged from the aerial photo: the rotor measures about 29 m across, and the tower's shadow, allowing for the ground falling away under it, gives about 30 m to the hub. That fits a 225 kW machine on its usual 31.5 m tower. Not checked on the ground."
+    }
+  ],
   "proceduresSource": "Cross-checked on 27 Nov 2026: no airfield or club website and nothing published on circuits. Third-party listings give 11/29 as 450 to 485 m and the short strip as 06/24, 250 to 325 m; elevation 1,150 ft; stone walls at the ends of 11/29.",
   "radio": {
     "station": "Oxenhope Traffic",

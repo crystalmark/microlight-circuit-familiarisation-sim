@@ -6,6 +6,8 @@
 
     uv run tools/shared_objects.py airfields/oxenhope.json     put the shared objects into your own pack
     uv run tools/shared_objects.py --export                    (owner) refresh objects/ from the packs on this machine
+    uv run tools/shared_objects.py --turbines airfields/oxenhope.json
+                                                               set the turbines the airfield's file gives a size for
 
 Finding the trees and buildings (tools/bake_objects.py) means downloading a lot of LIDAR and
 takes a while. What it finds is kept in objects/<id>/, in git, so that nobody else has to:
@@ -41,6 +43,27 @@ PACKS = ROOT / "public" / "scenery"
 BASE_GREEN = np.array([0.20, 0.31, 0.14])
 PLAIN_LEAF = np.array([0.27, 0.37, 0.21])
 PLAIN_ROOF = np.array([112, 108, 102])
+
+
+def known_turbines(features: dict, cfg: dict, centre: list[float]) -> int:
+    """Put right the wind turbines whose size the airfield's own file gives.
+
+    The survey misses a slender tower as often as not, and the map seldom says how big a turbine
+    is. Where somebody knows better, the airfield's file says so (`turbines`: where it stands, how
+    high its hub is and how wide its rotor), and that wins: the turbine found within 60 m is put
+    right, and one that was not found at all is added. Returns how many were set.
+    """
+    turbines = features.setdefault("turbines", [])
+    for known in cfg.get("turbines", []):
+        at = [round(known["bng"][0] - centre[0], 1), round(known["bng"][1] - centre[1], 1)]
+        near = [t for t in turbines if (t["at"][0] - at[0]) ** 2 + (t["at"][1] - at[1]) ** 2 < 60 ** 2]
+        if near:
+            one = min(near, key=lambda t: (t["at"][0] - at[0]) ** 2 + (t["at"][1] - at[1]) ** 2)
+        else:
+            one = {}
+            turbines.append(one)
+        one.update({"at": at, "hubM": float(known["hubM"]), "rotorM": float(known["rotorM"]), "surveyed": False, "given": True})
+    return len(cfg.get("turbines", []))
 
 
 def export(pack_dir: Path) -> str | None:
@@ -161,6 +184,19 @@ def main() -> None:
         raise SystemExit(f"nothing shared for {airfield}: run tools/bake_objects.py to find its trees and buildings")
     if not (PACKS / airfield / "pack.json").exists():
         raise SystemExit(f"no pack for {airfield} yet: run tools/bake.py first")
+    if "--turbines" in sys.argv:
+        # only put the turbines right, in the pack and in the shared copy, without finding everything again
+        pack_dir = PACKS / airfield
+        pack = json.loads((pack_dir / "pack.json").read_text())
+        path = pack_dir / "features.json"
+        features = json.loads(path.read_text()) if path.exists() else {"turbines": [], "aircraft": []}
+        given = known_turbines(features, json.loads(Path(args[0]).read_text()), pack["centreBng"])
+        path.write_text(json.dumps(features, separators=(",", ":")))
+        if pack.get("features") != "features.json":
+            pack["features"] = "features.json"
+            (pack_dir / "pack.json").write_text(json.dumps(pack, indent=1))
+        print(f"{given} wind turbines set from {Path(args[0]).name}; shared:", export(pack_dir))
+        return
     print(install(SHARED / airfield, PACKS / airfield))
 
 

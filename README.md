@@ -119,6 +119,20 @@ measured from the LIDAR survey where it shows there (Oxenhope's Ovenden Moor
 wind farm came out at about 70 m to the hub); one the survey does not show is
 given the height the map has for it, or 25 m.
 
+The survey misses a slender tower as often as it catches one. Where you know
+a turbine's real size, give it in the airfield's file and it wins over the
+survey and the map:
+
+```json
+"turbines": [{ "bng": [403946.5, 436563.8], "hubM": 31, "rotorM": 29, "source": "how you know" }]
+```
+
+The turbine found within 60 m of that point is put right; one that was not
+found at all is added. `uv run tools/shared_objects.py --turbines
+airfields/<id>.json` applies it to a pack you already have, without finding
+everything else again. Oxenhope's turbine by the quarry to the north is set
+this way, sized from the aerial photo and its shadow.
+
 A pack is four nested squares centred on the airfield: 1 km across with a 2 m
 grid, then 4 km, 16 km and 65 km, each four times coarser. Each has a height
 grid and one photo. A pack is about 25 MB.
@@ -209,7 +223,10 @@ not. That is a little less reliable than the English method.
   `features.json`, and `src/features.ts` draws them. A turbine's height is
   read from the surface survey where that covers it (25 m to the hub is
   assumed where it does not), and it turns to face the wind and spins with
-  it. An aircraft is built from its outline on the map: the outline as a slab
+  it. Blades a long way off are drawn up to four times wider than life, just
+  enough to stay about a pixel of the headset wide, because a real turbine
+  can be seen turning from much further away than a true-to-scale drawing of
+  one can; close to, they are their true shape. An aircraft is built from its outline on the map: the outline as a slab
   for wings and tail, a body, a fin and three legs, a few hundred triangles.
   East Fortune has four turbines and, outside the National Museum of Flight,
   the Comet and the Vulcan (Concorde is indoors). Nothing else is drawn where

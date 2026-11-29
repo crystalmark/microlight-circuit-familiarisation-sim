@@ -812,7 +812,7 @@ async function start() {
       sincePrompt = 0
     }
     objects.update(now / 1000, world.wind)
-    features?.update(paused ? 0 : dt, world.wind)
+    features?.update(paused ? 0 : dt, world.wind, rig.position)
     if (google) {
       google.update(dt, camera, renderer, rig.position)
       const ground3d = google

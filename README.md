@@ -724,9 +724,10 @@ The call for each leg is prompted in two places.
   the key words of the call made there: "downwind, runway 29, to land", "base
   leg", "final, runway 29, to land". The station and the callsign are left
   out to keep it short. It is always there, so you can look across the
-  circuit and see what is coming. The climb-out sign carries the call made
-  before rolling. Nothing is given for the turn crosswind after take-off,
-  because nothing is said there.
+  circuit and see what is coming. The climb-out sign has no call: the one
+  before take-off is made on the ground, and the plaque shows it there.
+  Nothing is given for the turn crosswind after take-off, because nothing is
+  said there.
 - **On a plaque on the panel**, to the right of the radio, the call that is
   due is written out in full as it is said, callsign and all, under the name
   of the station being called and the aircraft's callsign. On the ground

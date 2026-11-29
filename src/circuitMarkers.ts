@@ -158,8 +158,9 @@ export class CircuitMarkers {
         : leg === 'downwind' ? `${legName(leg)} ${direction.number} · ${ft(direction.heightFt)} ft`
         : leg === 'final' ? `FINAL ${direction.number}${direction.pattern?.finalTurnMinFt ? ` · turn not below ${direction.pattern.finalTurnMinFt} ft` : ''}`
         : `${legName(leg)} · ${ft(height)} ft`
-      // the call for this leg; the climb-out carries the one made before rolling
-      const say = !calls ? undefined : leg === 'upwind' ? calls.brief.departure : calls.brief.legs[leg]
+      // the call for this leg. The climb-out has none: the one before take-off is made on
+      // the ground, and the plaque by the radio shows it there.
+      const say = !calls || leg === 'upwind' ? undefined : calls.brief.legs[leg]
       const sign = labelBoard(text, 28, undefined, say)
       // its bottom edge stays where it was, however many lines it has
       sign.position.copy(world[mid.i]).add(new THREE.Vector3(0, GATE_H / 2 + 8 + sign.userData.tall / 2, 0))

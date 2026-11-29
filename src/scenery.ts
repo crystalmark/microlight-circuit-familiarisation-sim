@@ -29,7 +29,7 @@ export interface Pack {
   centreLatLon: [number, number]
   airfield: [number, number]
   /** Each runway is its two ends, metres east/north of the pack centre. */
-  runways: { name: string; widthM: number; ends: [[number, number], [number, number]]; confirmed: boolean; surface?: SurfaceKind; circuit?: CircuitSetting }[]
+  runways: { name: string; widthM: number; ends: [[number, number], [number, number]]; confirmed: boolean; surface?: SurfaceKind; circuit?: CircuitSetting; /** Drawn, but left out of the circuit guidance and the starting places. */ emergencyOnly?: boolean }[]
   start: { position: [number, number]; heading: number }
   /** Things placed by hand on the map page. */
   windsocks?: { position: [number, number]; heightM: number }[]
@@ -42,6 +42,12 @@ export interface Pack {
   patterns?: Pattern[]
   /** Who to call and on what frequency, where the airfield publishes it: "East Fortune Radio", "118.755". */
   radio?: { station: string; frequency: string }
+  /**
+   * Signs beside the taxiways. 'location' is a taxiway or holding point's name, yellow on
+   * black ("C1"); 'report' is the black C on yellow that marks where to report on arrival.
+   * `facing` is the way the front of the board faces, degrees clockwise from north.
+   */
+  signs?: { text: string; kind: 'location' | 'report'; position: [number, number]; facing: number }[]
   /** Files made by tools/bake_objects.py. */
   trees?: string
   buildings?: string

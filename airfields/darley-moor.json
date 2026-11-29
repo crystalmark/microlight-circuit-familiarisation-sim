@@ -6,19 +6,19 @@
   "runways": [
     {
       "name": "01/19",
-      "widthM": 23,
+      "widthM": 10,
       "confirmed": false,
       "endsBng": [
         [
-          416929.3,
-          341218.9
+          416925.0,
+          341210.8
         ],
         [
-          417008.2,
-          341796.9
+          417012.5,
+          341805.0
         ]
       ],
-      "surface": "short-grass",
+      "surface": "hard",
       "circuit": {
         "heightFt": 800,
         "hand": {
@@ -26,21 +26,148 @@
           "19": "right"
         }
       }
+    },
+    {
+      "name": "01G/19G",
+      "widthM": 10,
+      "confirmed": false,
+      "endsBng": [
+        [
+          416869.1,
+          341243.2
+        ],
+        [
+          416973.5,
+          341810.3
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "01G": "left",
+          "19G": "right"
+        }
+      }
+    },
+    {
+      "name": "21/03",
+      "widthM": 10,
+      "confirmed": false,
+      "endsBng": [
+        [
+          416879.6,
+          341239.7
+        ],
+        [
+          417158.6,
+          341731.5
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "03": "left",
+          "21": "right"
+        }
+      }
+    },
+    {
+      "name": "17/35",
+      "widthM": 10,
+      "confirmed": false,
+      "endsBng": [
+        [
+          416973.1,
+          341184.3
+        ],
+        [
+          416902.4,
+          341668.7
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 800,
+        "hand": {
+          "35": "left",
+          "17": "right"
+        }
+      }
+    },
+    {
+      "name": "28/10",
+      "widthM": 10,
+      "confirmed": false,
+      "endsBng": [
+        [
+          416932.7,
+          341782.2
+        ],
+        [
+          417132.1,
+          341738.0
+        ]
+      ],
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "10": "left",
+          "28": "right"
+        }
+      },
+      "emergencyOnly": true
     }
   ],
   "start": {
     "bng": [
-      417005.5,
-      341777.1
+      417009.6,
+      341785.2
     ],
     "heading": 188
   },
-  "windsocks": [],
+  "windsocks": [
+    {
+      "bng": [
+        417025.7,
+        341218.1
+      ],
+      "heightM": 6
+    },
+    {
+      "bng": [
+        416835.0,
+        341511.1
+      ],
+      "heightM": 6
+    },
+    {
+      "bng": [
+        416928.9,
+        341810.3
+      ],
+      "heightM": 6
+    }
+  ],
   "barriers": [],
   "overheadJoinFt": 1500,
   "proceduresSource": "Airways Airsports' Darley Moor circuit procedures and joining instructions (airways-airsports.com, undated): west circuit at 800 ft, 01 left-hand, 19 right-hand; join overhead not below 1,500 ft and descend on the dead side, which is the east; a large area to the east (Edlaston, Wyaston, Hales Green, Yeaveley) is not to be overflown. Runway 01/19 is published as 650 x 10 m (the sim has 583 m, from OpenStreetMap); 17/35 (510 m), 03/21 (630 m) and 10/28 (240 m, its own north circuit at 500 ft) are not in the sim. SafetyCom 135.475, strictly PPR, 580 ft. Found by web research on 27 Nov 2026; not checked by the owner.",
   "radio": {
     "station": "Darley Moor Traffic",
     "frequency": "135.475"
-  }
+  },
+  "signs": [
+    {
+      "text": "C",
+      "kind": "report",
+      "bng": [
+        416793.6,
+        341230.3
+      ],
+      "facing": 90
+    }
+  ],
+  "plateSource": "SkyDemon plate for Darley Moor, 28 Nov 2026, from the owner: 01/19 concrete 650 x 10 m; grass 01G/19G 650 x 10 m beside it, 21/03 630 x 10 m, 17/35 510 x 10 m and 28/10 240 x 10 m (emergency use only); circuits for fixed-wing at 800 ft, 01 left-hand, 19 right-hand; three windsocks; the reporting point C by the buildings in the south-west corner; 580 ft. The plate gives no radio frequency. Runways, windsocks and the C sign are placed from the plate's own drawing, at its scale, with the concrete runway laid on OpenStreetMap's; laid over the aerial photo the concrete falls on the old runway's concrete and the rest look right. As drawn the runways are shorter than published (601, 577, 565, 490 and 204 m), and they are left as drawn: 650 m of 01/19 would run across the road at the north end. Circuits for the grass runways are not on the plate: 01G/19G is taken to share the concrete's; 21/03 and 17/35 are put to the west, and 28/10 to the north at 500 ft, from the operator's procedures (see proceduresSource). Windsock heights are assumed."
 }

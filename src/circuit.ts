@@ -125,7 +125,7 @@ export function directions(runway: RunwayLike, patterns: Pattern[] = []): Direct
     const h = heading(from, to)
     // use the runway's own number for this direction if it has one, else work it out
     const off = (name: string) => Math.abs(((Number.parseInt(name, 10) * 10 - h + 540) % 360) - 180)
-    const own = named.length === 2 && named.every((s) => /^\d{1,2}[LRC]?$/.test(s)) ? named.reduce((a, b) => (off(a) <= off(b) ? a : b)) : null
+    const own = named.length === 2 && named.every((s) => /^\d{1,2}[LRCG]?$/.test(s)) ? named.reduce((a, b) => (off(a) <= off(b) ? a : b)) : null
     const number = own ?? numberFor(h)
     const pattern = patterns.find((p) => Number.parseInt(p.runway, 10) === Number.parseInt(number, 10) && p.corners.length >= 2)
     if (pattern) return { number, from, to, heading: h, hand: pattern.hand, heightFt: pattern.heightFt, assumed: false, pattern }

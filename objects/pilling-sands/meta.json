@@ -1,0 +1,15 @@
+{
+ "id": "pilling-sands",
+ "centreBng": [
+  335360.0,
+  449024.0
+ ],
+ "trees": 5626,
+ "buildings": 3786,
+ "turbines": 3,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

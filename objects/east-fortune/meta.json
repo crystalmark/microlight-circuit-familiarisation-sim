@@ -1,0 +1,15 @@
+{
+ "id": "east-fortune",
+ "centreBng": [
+  354304,
+  678912
+ ],
+ "trees": 10000,
+ "buildings": 419,
+ "turbines": 4,
+ "aircraft": 2,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

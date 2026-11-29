@@ -1,0 +1,15 @@
+{
+ "id": "glenforsa",
+ "centreBng": [
+  159232.0,
+  742912.0
+ ],
+ "trees": 0,
+ "buildings": 246,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

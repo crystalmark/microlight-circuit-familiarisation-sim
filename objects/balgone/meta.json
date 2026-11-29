@@ -1,0 +1,15 @@
+{
+ "id": "balgone",
+ "centreBng": [
+  356864.0,
+  681472.0
+ ],
+ "trees": 14778,
+ "buildings": 117,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

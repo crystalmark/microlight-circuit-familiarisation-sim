@@ -1,0 +1,15 @@
+{
+ "id": "bute",
+ "centreBng": [
+  208896.0,
+  655872.0
+ ],
+ "trees": 0,
+ "buildings": 204,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

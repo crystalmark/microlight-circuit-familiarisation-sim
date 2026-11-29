@@ -1,0 +1,15 @@
+{
+ "id": "carlisle",
+ "centreBng": [
+  348160.0,
+  560640.0
+ ],
+ "trees": 13282,
+ "buildings": 1158,
+ "turbines": 0,
+ "aircraft": 1,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

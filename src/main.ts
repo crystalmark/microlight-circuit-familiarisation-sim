@@ -6,6 +6,7 @@ import { DEFAULT_CALLSIGN, radioCalls, stationFor, tidyCallsign } from './radio'
 import { RadioPrompter } from './radioPrompt'
 import { HeightCue } from './heightCue'
 import { GroundDetail } from './groundDetail'
+import { CLOUD, COVERS, Clouds, type Cover } from './clouds'
 import { Features } from './features'
 import { AircraftShadow } from './shadow'
 import { BOUNCE_M, gradeLanding, spotOn, type Grade } from './sim/landing'
@@ -224,8 +225,9 @@ async function start() {
 
   // windsocks, walls, fences and hedges placed on the map page
   const objects = new AirfieldObjects((e, n) => scenery.groundHeight(e, n))
-  // with white markers down the runways' edges, to judge height by; ?markers=0 leaves them out
-  objects.set(params.get('markers') === '0' ? { windsocks: scenery.pack.windsocks, barriers: scenery.pack.barriers } : scenery.pack)
+  // With white markers down the runways' edges, to judge height by (?markers=0 leaves them
+  // out), and the runways drawn afresh over the photo (?runway=photo leaves them as the photo has them).
+  objects.set(scenery.pack, { markers: params.get('markers') !== '0', surfaces: params.get('runway') !== 'photo' })
   scene.add(objects.group)
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyO') outlines.visible = !outlines.visible
@@ -328,6 +330,30 @@ async function start() {
   // the aircraft's shadow on the ground; ?shadow=0 leaves it off
   const shadow = new AircraftShadow(sun)
   if (params.get('shadow') !== '0') scene.add(shadow.mesh)
+  // Low, hazy cloud at circuit height, drifting with the wind: none unless chosen on the page
+  // (or ?cloud=few, scattered or broken). Inside one the view whites out.
+  const clouds = new Clouds()
+  scene.add(clouds.mesh)
+  const cloudSelect = document.getElementById('cloud') as HTMLSelectElement
+  let cover: Cover = 'none'
+  try {
+    const wanted = (params.get('cloud') ?? localStorage.getItem('cloud') ?? 'none') as Cover
+    if (COVERS.includes(wanted)) cover = wanted
+  } catch {
+    // nothing remembered
+  }
+  clouds.setCover(cover)
+  cloudSelect.value = cover
+  cloudSelect.addEventListener('change', () => {
+    clouds.setCover(cloudSelect.value as Cover)
+    cloudSelect.blur()
+    try {
+      localStorage.setItem('cloud', cloudSelect.value)
+    } catch {
+      // not remembered, but it still applies now
+    }
+  })
+  const clearFog = { near: 800, far: 30000 }
   // grass-sized flecks on the ground close to the aircraft, to judge the last few feet by; ?detail=0 leaves them off
   const detail = params.get('detail') === '0' ? null : new GroundDetail(renderer.capabilities.getMaxAnisotropy())
   if (detail) scene.add(detail.mesh)
@@ -405,7 +431,9 @@ async function start() {
   addEventListener('pagehide', () => letGo?.())
 
   // Number keys: start from each runway end in turn (1 and 2 are the first runway's two ends, and so on).
-  const startPoints = scenery.pack.runways.flatMap((rw) =>
+  // (a runway for emergency use only is drawn, but is not one to start from or fly circuits to)
+  const everyday = scenery.pack.runways.filter((rw) => !rw.emergencyOnly)
+  const startPoints = everyday.flatMap((rw) =>
     [0, 1].map((end) => {
       const from = rw.ends[end]
       const to = rw.ends[1 - end]
@@ -419,7 +447,7 @@ async function start() {
   // in) steps through the runway directions and then to none; J (or pressing the right stick
   // in) changes between the circuit and the overhead join. It starts on the circuit for the
   // runway you start on, unless you turned guidance off last time.
-  const circuits = scenery.pack.runways.flatMap((rw) => {
+  const circuits = everyday.flatMap((rw) => {
     const height = (scenery.groundHeight(rw.ends[0][0], rw.ends[0][1]) + scenery.groundHeight(rw.ends[1][0], rw.ends[1][1])) / 2
     return directions(rw, scenery.pack.patterns).map((plain) => {
       const d = { ...plain, joinFt: scenery.pack.overheadJoinFt, deadsideMaxM: scenery.pack.deadsideMaxM }
@@ -539,6 +567,8 @@ async function start() {
     const c = circuits[circuit]
     const inUse = c ?? circuits[nearestCircuit(startPoint)]
     if (inUse) aimSun(inUse.direction.heading)
+    // the cloud sits at the height of the circuit for the runway in use
+    if (inUse) clouds.setLevel(inUse.height + inUse.direction.heightFt / 3.28084)
     // some airfields' own circuits say the textbook overhead join is not to be offered
     const noJoin = c?.direction.pattern?.overheadJoin === false
     const join = guidanceKind === 'overhead-join' && !noJoin
@@ -650,7 +680,7 @@ async function start() {
     msg.textContent = 'Paused. P to carry on.'
     msg.style.display = paused ? 'block' : 'none'
   })
-  Object.assign((window as unknown as { sim: object }).sim, { trike, tablet, shadow, pause: (on: boolean) => (paused = on) })
+  Object.assign((window as unknown as { sim: object }).sim, { trike, tablet, shadow, clouds, scene, pause: (on: boolean) => (paused = on) })
 
   const STEP = 1 / 120
   let last = performance.now()
@@ -745,6 +775,16 @@ async function start() {
     // On its wheels the trike only leans a little as the wind lifts the wing; in the air it banks with it.
     rig.rotation.set(model.pitch, -model.nose, -model.bank * (model.onGround ? 0.5 : 1))
     sky.position.copy(rig.position)
+    // The cloud drifts with the wind. In it, everything further than a few tens of metres is
+    // lost in white: the fog closes in and the sky goes the colour of the cloud.
+    clouds.update(paused ? 0 : dt, world.wind, rig.position)
+    const fog = scene.fog as THREE.Fog
+    fog.near = clearFog.near * (3 / clearFog.near) ** clouds.veil
+    fog.far = clearFog.far * (90 / clearFog.far) ** clouds.veil
+    fog.color.copy(HORIZON).lerp(CLOUD, Math.min(1, clouds.veil * 1.5))
+    ;(sky.material as THREE.ShaderMaterial).uniforms.veil.value = clouds.veil
+    // the guidance in the sky is lost with everything else
+    markers.group.visible = clouds.veil < 0.6
     markers.face(rig.position)
     shadow.update(model, world.groundHeight, google ? google.under : 0)
     detail?.update(model.e, model.n, model.u, world.groundHeight, google ? google.under : 0)

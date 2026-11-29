@@ -1,0 +1,15 @@
+{
+ "id": "crosland-moor",
+ "centreBng": [
+  411136.0,
+  413696.0
+ ],
+ "trees": 32959,
+ "buildings": 5937,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

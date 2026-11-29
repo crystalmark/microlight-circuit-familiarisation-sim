@@ -95,6 +95,30 @@ uv run tools/bake_objects.py airfields/darley-moor.json
 3. `bake_objects.py` adds trees and buildings, wherever England's or Scotland's
    LIDAR covers the airfield.
 
+**For an airfield that is already in the repository, step 2 is all you need.**
+The trees, buildings, wind turbines and aircraft on show that step 3 finds are
+kept in `objects/<id>/`, in git, and `bake.py` puts them into your pack when it
+builds it:
+
+```bash
+uv run tools/bake.py airfields/oxenhope.json
+```
+
+The photos cannot be passed on (they are Esri's), so the pack itself is not in
+git and everyone bakes their own. The objects can be, with one thing left
+out: in a pack each tree and roof is tinted from the photo, so the shared
+copies carry no colours, and the tints are put back on your machine from the
+photo you downloaded yourself. `objects/README.md` has the formats and the
+terms the data is under (Open Government Licence for the LIDAR, Open Database
+Licence for OpenStreetMap's part). Running step 3 yourself refreshes
+`objects/<id>/` as well as your pack; `uv run tools/shared_objects.py
+airfields/<id>.json` puts the shared objects into a pack you already have.
+
+Wind turbines are looked for out to about 7 km, and each one's height is
+measured from the LIDAR survey where it shows there (Oxenhope's Ovenden Moor
+wind farm came out at about 70 m to the hub); one the survey does not show is
+given the height the map has for it, or 25 m.
+
 A pack is four nested squares centred on the airfield: 1 km across with a 2 m
 grid, then 4 km, 16 km and 65 km, each four times coarser. Each has a height
 grid and one photo. A pack is about 25 MB.
@@ -156,6 +180,31 @@ not. That is a little less reliable than the English method.
   and kept in `cache/osm/<id>.json`; the public servers are often busy, and
   if none answers the bake carries on with LIDAR alone. So far only East
   Fortune has been rebuilt this way.
+- **The runways are drawn by the sim**, over the photo, where the airfield's
+  file says they are (`src/runwaySurface.ts`). The photo is a few tens of
+  centimetres to the pixel, which is a smear from the height of a landing;
+  the drawn runway is sharp at any distance. A hard runway is asphalt with
+  white paint: edge lines, a broken middle line, bars across each threshold
+  and its number at each end, all sized to the runway. They are the usual
+  markings, not what is really painted there, which has not been checked. A
+  grass runway keeps the photo's grass and is only made paler, with a mower's
+  stripes. A beach is left alone. On Google's ground the runway is stood on
+  Google's surface, which can make the paint wobble where that surface is
+  lumpy. A runway whose position has not been checked on the map page will be
+  drawn a little off the one in the photo: move it there. `?runway=photo`
+  leaves the runways as the photo has them.
+- **A runway for emergency use only** (`"emergencyOnly": true` on the runway in
+  the airfield's file, as on Darley Moor's 28/10) is drawn like any other but
+  is left out of the circuit guidance and the starting places. A grass runway
+  beside a hard one can be named with a G, as plates do: "01G/19G".
+- **Taxiway signs** are the `signs` entry in `airfields/<id>.json`: where
+  each stands, which way it faces, and what it says. A `location` sign is a
+  taxiway or holding point's name in yellow on black ("C1"); a `report` sign
+  is the black C on yellow that marks where to report on arrival. Carlisle
+  has its four holding points (E, C1, D1, F) and its reporting point, from
+  its SkyDemon plate and OpenStreetMap. They are drawn about twice life size
+  so they can be read from a taxying aircraft in the headset
+  (`src/objects.ts`).
 - **Wind turbines and aircraft on show** also come from OpenStreetMap, into
   `features.json`, and `src/features.ts` draws them. A turbine's height is
   read from the surface survey where that covers it (25 m to the hub is
@@ -620,6 +669,29 @@ strut at a steady rate (`test/flight.test.ts`):
 
 It does not help with rounding out too high: flare at 20 ft and it still runs
 out of speed up there and drops.
+
+### Low cloud
+
+**Cloud** on the page puts patches of thin, hazy cloud at circuit height:
+none, few, scattered or broken (`?cloud=scattered` in the address does the
+same, and the choice is remembered). A microlight may not fly through cloud,
+so this is for seeing what it is like to arrive at an airfield or fly its
+circuit with scraps of cloud at the height you want to be: the airfield comes
+and goes behind them, and the published circuit may not be flyable.
+
+- The layer is centred on the circuit height of the runway the guidance is
+  for, and runs from about 200 ft below it to 200 ft above.
+- The clouds drift with the wind, at the wind's speed.
+- Each cloud is a few hundred metres across. From outside it is a veil that
+  thickens towards its middle; fly into one and the view whites out to less
+  than a hundred metres, the sky and the guidance in it go too, and it clears
+  as you come out.
+- They fill a square 6 km across that follows the aircraft, so there is
+  always cloud about but none far off, and the same setting always gives the
+  same sky (`src/clouds.ts`).
+
+Not modelled: cloud does nothing to the aircraft (no turbulence, no rain),
+and nothing stops you flying into it.
 
 ### Weights on board
 

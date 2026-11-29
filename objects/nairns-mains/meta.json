@@ -1,0 +1,15 @@
+{
+ "id": "nairns-mains",
+ "centreBng": [
+  347136.0,
+  671744.0
+ ],
+ "trees": 16717,
+ "buildings": 248,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

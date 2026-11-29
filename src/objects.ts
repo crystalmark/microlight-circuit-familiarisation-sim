@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildRunwaySurface } from './runwaySurface.ts'
 import type { BarrierKind, Pack } from './scenery'
 
 // Things that stand up from the ground near the airfield: windsocks, walls,
@@ -11,7 +12,7 @@ type Ground = (e: number, n: number) => number
 /** Another surface to stand things on, such as Google's ground: its height at a point and how big the tile there is. */
 type Surface = (e: number, n: number) => { height: number; across: number } | null
 /** What to stand on the ground. Giving the runways as well puts white markers down their edges. */
-export type Placed = Pick<Pack, 'windsocks' | 'barriers'> & { runways?: Pack['runways'] }
+export type Placed = Pick<Pack, 'windsocks' | 'barriers' | 'signs'> & { runways?: Pack['runways'] }
 
 /**
  * A place something stands, about a metre across. Everything built there shares it: the
@@ -36,7 +37,10 @@ export class AirfieldObjects {
   /** Where everything stands, and for walls and fences which footing each corner of the mesh belongs to. */
   private footings: Footing[] = []
   private sockFootings: Footing[] = []
-  private barriers: { mesh: THREE.Mesh; base: Float32Array; footing: Uint32Array } | null = null
+  /** Signs, each with the footing it stands on. */
+  private signs: { board: THREE.Group; footing: Footing }[] = []
+  /** Meshes that follow the ground: walls, fences and markers as one, and each runway's surface. */
+  private standing: { mesh: THREE.Mesh; base: Float32Array; footing: Uint32Array }[] = []
   private next = 0
   private rounds = 0
   private middle: Point = [0, 0]
@@ -45,8 +49,11 @@ export class AirfieldObjects {
     this.ground = ground
   }
 
-  /** Replace everything with what the pack says. */
-  set(placed: Placed) {
+  /**
+   * Replace everything with what the pack says. `show` can leave out the markers down the
+   * runways' edges, or the runways' own surfaces (so that they keep the photo's).
+   */
+  set(placed: Placed, show: { markers?: boolean; surfaces?: boolean } = {}) {
     for (const child of [...this.group.children]) {
       this.group.remove(child)
       child.traverse((o) => {
@@ -55,7 +62,7 @@ export class AirfieldObjects {
       })
     }
     this.footings = []
-    this.barriers = null
+    this.standing = []
     this.next = 0
     this.rounds = 0
     const footingAt = (e: number, n: number): number => {
@@ -70,12 +77,22 @@ export class AirfieldObjects {
       return sock
     })
     this.sockFootings = (placed.windsocks ?? []).map((w) => this.footings[footingAt(w.position[0], w.position[1])])
+    this.signs = (placed.signs ?? []).map((s) => {
+      const [e, n] = s.position
+      const board = signBoard(s.text, s.kind)
+      board.position.set(e, this.ground(e, n), -n)
+      // the board is built facing south (+z): turn it to face the way it is given
+      board.rotation.y = Math.PI - (s.facing * Math.PI) / 180
+      this.group.add(board)
+      return { board, footing: this.footings[footingAt(e, n)] }
+    })
     const barriers = placed.barriers ?? []
     const runways = placed.runways ?? []
-    if (barriers.length || runways.length) {
+    const marked = show.markers === false ? [] : runways
+    if (barriers.length || marked.length) {
       // one footing for each metre or so of wall or fence
       const known = new Map<string, number>()
-      const built = buildBarriers(barriers, runways, this.ground, (e, n) => {
+      const built = buildBarriers(barriers, marked, this.ground, (e, n) => {
         const key = `${Math.round(e)},${Math.round(n)}`
         let id = known.get(key)
         if (id === undefined) known.set(key, (id = footingAt(e, n)))
@@ -83,8 +100,18 @@ export class AirfieldObjects {
       })
       // they move up and down with the ground they are stood on, so do not judge what is in view by where they began
       built.mesh.frustumCulled = false
-      this.barriers = { mesh: built.mesh, base: (built.mesh.geometry.attributes.position.array as Float32Array).slice(), footing: built.footing }
+      this.standing.push({ mesh: built.mesh, base: (built.mesh.geometry.attributes.position.array as Float32Array).slice(), footing: built.footing })
       this.group.add(built.mesh)
+    }
+    // each runway's own surface, drawn over the photo; their footings come last, so that on
+    // Google's ground the fences and markers are stood before the long job of the runways
+    if (show.surfaces !== false) {
+      for (const rw of runways) {
+        const built = buildRunwaySurface(rw, this.ground, footingAt)
+        if (!built) continue
+        this.standing.push({ mesh: built.mesh, base: (built.mesh.geometry.attributes.position.array as Float32Array).slice(), footing: built.footing })
+        this.group.add(built.mesh)
+      }
     }
     if (this.footings.length) {
       this.middle = [this.footings.reduce((sum, f) => sum + f.e, 0) / this.footings.length, this.footings.reduce((sum, f) => sum + f.n, 0) / this.footings.length]
@@ -134,8 +161,8 @@ export class AirfieldObjects {
     }
     if (!moved) return
     this.socks.forEach((sock, i) => (sock.group.position.y = this.sockFootings[i].own + this.sockFootings[i].lift))
-    if (this.barriers) {
-      const { mesh, base, footing } = this.barriers
+    for (const { board, footing } of this.signs) board.position.y = footing.own + footing.lift
+    for (const { mesh, base, footing } of this.standing) {
       const at = mesh.geometry.attributes.position as THREE.BufferAttribute
       for (let v = 0; v < footing.length; v++) at.setY(v, base[v * 3 + 1] + this.footings[footing[v]].lift)
       at.needsUpdate = true
@@ -145,6 +172,59 @@ export class AirfieldObjects {
   update(timeS: number, wind: { e: number; n: number }) {
     for (const sock of this.socks) sock.update(timeS, wind)
   }
+}
+
+// ----------------------------------------------------------------- signs
+
+/**
+ * A taxiway sign: a board on two short legs, the same both sides. A location sign is the
+ * name in yellow on black with a yellow line round it; the reporting point is a black C on
+ * yellow. Boards are a metre high, about twice life size, so that they can be read from a
+ * taxying aircraft in the headset.
+ */
+function signBoard(text: string, kind: 'location' | 'report'): THREE.Group {
+  const tall = 1.0
+  const wide = kind === 'report' ? 1.0 : Math.max(1.0, 0.45 + text.length * 0.55)
+  const clear = 0.35 // from the ground to the bottom of the board
+  const px = 160
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(wide * px)
+  canvas.height = Math.round(tall * px)
+  const c = canvas.getContext('2d')!
+  const yellow = '#ffd21f'
+  const black = '#0b0b0c'
+  c.fillStyle = kind === 'report' ? yellow : black
+  c.fillRect(0, 0, canvas.width, canvas.height)
+  c.lineWidth = px * 0.07
+  c.strokeStyle = kind === 'report' ? black : yellow
+  c.strokeRect(px * 0.06, px * 0.06, canvas.width - px * 0.12, canvas.height - px * 0.12)
+  c.fillStyle = kind === 'report' ? black : yellow
+  c.font = `800 ${px * 0.66}px system-ui, sans-serif`
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText(text, canvas.width / 2, canvas.height * 0.53, canvas.width - px * 0.3)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 8
+  const face = new THREE.MeshBasicMaterial({ map: texture })
+  const dark = new THREE.MeshBasicMaterial({ color: 0x24262a })
+  const group = new THREE.Group()
+  // a thin box for the board's body, with the picture on its front and on its back
+  const body = new THREE.Mesh(new THREE.BoxGeometry(wide, tall, 0.12), dark)
+  body.position.y = clear + tall / 2
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), face)
+  front.position.set(0, clear + tall / 2, 0.062)
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), face)
+  back.position.set(0, clear + tall / 2, -0.062)
+  back.rotation.y = Math.PI
+  group.add(body, front, back)
+  for (const x of [-wide * 0.32, wide * 0.32]) {
+    // legs sunk a little into the ground so there is no gap on a slope
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, clear + 0.4, 0.07), dark)
+    leg.position.set(x, (clear - 0.4) / 2, 0)
+    group.add(leg)
+  }
+  return group
 }
 
 // ------------------------------------------------------------- windsock

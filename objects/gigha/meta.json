@@ -1,0 +1,15 @@
+{
+ "id": "gigha",
+ "centreBng": [
+  163840,
+  646656
+ ],
+ "trees": 5734,
+ "buildings": 159,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

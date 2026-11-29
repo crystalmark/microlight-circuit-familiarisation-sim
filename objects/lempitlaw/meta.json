@@ -1,0 +1,15 @@
+{
+ "id": "lempitlaw",
+ "centreBng": [
+  379392.0,
+  632320.0
+ ],
+ "trees": 9797,
+ "buildings": 55,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

@@ -129,3 +129,22 @@ test('runway edge markers: a pair at each end and every 20 m or so between, just
   assert.ok(widest > 6.2 && widest < 7, 'outside a 12 m runway, but only just')
   assert.ok(Math.abs(tallest - 0.3) < 0.01)
 })
+
+test('the drawn runway: a strip of small squares over a grass or hard runway, none over a beach', async () => {
+  const { buildRunwaySurface } = await import('../src/runwaySurface.ts')
+  let footings = 0
+  const footingAt = () => footings++
+  const grass = buildRunwaySurface({ name: '18/36', widthM: 12, ends: [[0, 0], [0, 450]], confirmed: true, surface: 'short-grass' }, () => 100, footingAt)!
+  const at = grass.mesh.geometry.attributes.position
+  assert.equal(grass.footing.length, at.count, 'every corner stands on a footing')
+  let longest = 0
+  let highest = -Infinity
+  for (let i = 0; i < at.count; i++) {
+    highest = Math.max(highest, at.getY(i))
+    if (i > 0 && at.getX(i) === at.getX(i - 1)) longest = Math.max(longest, Math.abs(at.getZ(i) - at.getZ(i - 1)))
+  }
+  console.log(`  a 450 m by 12 m runway: ${at.count} corners, ${(highest - 100).toFixed(2)} m above the ground`)
+  assert.ok(at.count > 300 && at.count < 1200)
+  assert.ok(highest - 100 > 0.03 && highest - 100 < 0.15, 'just clear of the ground')
+  assert.equal(buildRunwaySurface({ name: '09/27', widthM: 30, ends: [[0, 0], [600, 0]], confirmed: true, surface: 'sand' }, () => 0, footingAt), null)
+})

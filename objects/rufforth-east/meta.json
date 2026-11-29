@@ -1,0 +1,15 @@
+{
+ "id": "rufforth-east",
+ "centreBng": [
+  454144.0,
+  451072.0
+ ],
+ "trees": 10369,
+ "buildings": 1160,
+ "turbines": 1,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

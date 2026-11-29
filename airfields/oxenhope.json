@@ -8,6 +8,7 @@
     {
       "name": "11/29",
       "widthM": 15,
+      "surface": "long-grass",
       "confirmed": true,
       "endsBng": [
         [
@@ -18,12 +19,12 @@
           404773.4,
           435181.2
         ]
-      ],
-      "surface": "long-grass"
+      ]
     },
     {
       "name": "07/25",
       "widthM": 15,
+      "surface": "long-grass",
       "confirmed": true,
       "endsBng": [
         [
@@ -34,8 +35,7 @@
           404691.7,
           435364
         ]
-      ],
-      "surface": "long-grass"
+      ]
     }
   ],
   "start": {
@@ -45,8 +45,49 @@
     ],
     "heading": 289
   },
-  "windsocks": [],
-  "barriers": [],
+  "windsocks": [
+    {
+      "bng": [
+        404622.9,
+        435276.1
+      ],
+      "heightM": 5
+    }
+  ],
+  "barriers": [
+    {
+      "kind": "wall",
+      "heightM": 0.3,
+      "pointsBng": [
+        [
+          404821.5,
+          435508.8
+        ],
+        [
+          404798.9,
+          435428
+        ],
+        [
+          404779.7,
+          435117.9
+        ]
+      ]
+    },
+    {
+      "kind": "wall",
+      "heightM": 1,
+      "pointsBng": [
+        [
+          404316.1,
+          435362.5
+        ],
+        [
+          404305,
+          435303.9
+        ]
+      ]
+    }
+  ],
   "proceduresSource": "Cross-checked on 27 Nov 2026: no airfield or club website and nothing published on circuits. Third-party listings give 11/29 as 450 to 485 m and the short strip as 06/24, 250 to 325 m; elevation 1,150 ft; stone walls at the ends of 11/29.",
   "radio": {
     "station": "Oxenhope Traffic",

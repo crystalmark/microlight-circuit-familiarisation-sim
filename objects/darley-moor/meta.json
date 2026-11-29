@@ -1,0 +1,15 @@
+{
+ "id": "darley-moor",
+ "centreBng": [
+  416768.0,
+  341504.0
+ ],
+ "trees": 16671,
+ "buildings": 531,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

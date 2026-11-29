@@ -1,0 +1,15 @@
+{
+ "id": "kingsmuir",
+ "centreBng": [
+  353792.0,
+  708608.0
+ ],
+ "trees": 9237,
+ "buildings": 146,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { defineConfig, type Plugin } from 'vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 
@@ -26,7 +27,9 @@ const SURFACES = ['hard', 'short-grass', 'long-grass', 'sand']
  * windsocks: [{ position, heightM }], barriers: [{ kind, heightM, points }] },
  * positions in metres east/north of the pack centre. Updates both the scenery
  * pack (so the sim picks it up on reload) and airfields/<id>.json (so a re-bake keeps it).
- * Only answers requests from this Mac.
+ * Only answers requests from this Mac: its own browser, whichever of the Mac's addresses the
+ * page was opened at. (It used to know the Mac only as localhost, so the map page opened on
+ * the Mac at the address given for the headset could not save, and said only "404".)
  */
 function airfieldApi(): Plugin {
   const point = (v: unknown): Point => {
@@ -46,11 +49,19 @@ function airfieldApi(): Plugin {
     configureServer(server) {
       server.middlewares.use('/api/airfields', (req, res) => {
         const id = (req.url ?? '').split('?')[0].replace(/^\//, '')
-        const from = req.socket.remoteAddress ?? ''
-        const local = from === '127.0.0.1' || from === '::1' || from === '::ffff:127.0.0.1'
-        if (req.method !== 'POST' || !/^[a-z0-9-]+$/.test(id) || !local) {
+        // where the request came from, without the wrapping an IPv4 address gets on an IPv6 socket
+        const from = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '').replace(/%.*$/, '')
+        // this Mac's own addresses, looked up each time as the network one can change
+        const own = new Set(['127.0.0.1', '::1'])
+        for (const list of Object.values(networkInterfaces())) for (const at of list ?? []) own.add(at.address.replace(/%.*$/, ''))
+        if (req.method !== 'POST' || !/^[a-z0-9-]+$/.test(id)) {
           res.statusCode = 404
           res.end()
+          return
+        }
+        if (!own.has(from)) {
+          res.statusCode = 403
+          res.end('Only a browser on the Mac the sim runs on can save. Open the map page there.')
           return
         }
         let body = ''
@@ -71,7 +82,7 @@ function airfieldApi(): Plugin {
               if (r.circuit && heightFt >= 200 && heightFt <= 3000) {
                 const hand: Record<string, string> = {}
                 for (const [number, way] of Object.entries(r.circuit.hand ?? {}).slice(0, 2)) {
-                  if (/^\d{1,2}[LRC]?$/.test(number) && (way === 'left' || way === 'right')) hand[number] = way
+                  if (/^\d{1,2}[LRCG]?$/.test(number) && (way === 'left' || way === 'right')) hand[number] = way
                 }
                 saved.circuit = { heightFt, hand }
               }
@@ -96,7 +107,10 @@ function airfieldApi(): Plugin {
 
             const packPath = `public/scenery/${id}/pack.json`
             const pack = JSON.parse(readFileSync(packPath, 'utf8'))
-            pack.runways = runways.map((r: SavedRunway) => ({ ...r, confirmed: true }))
+            // a runway marked for emergency use only stays so: the map page does not know about that
+            const emergency = new Set<string>((pack.runways ?? []).filter((r: { emergencyOnly?: boolean }) => r.emergencyOnly).map((r: { name: string }) => r.name))
+            const kept = (r: SavedRunway) => (emergency.has(r.name) ? { emergencyOnly: true } : {})
+            pack.runways = runways.map((r: SavedRunway) => ({ ...r, ...kept(r), confirmed: true }))
             pack.start = { position: start, heading }
             pack.windsocks = windsocks
             pack.barriers = barriers
@@ -106,7 +120,7 @@ function airfieldApi(): Plugin {
             const bng = (p: Point): Point => [Math.round((p[0] + ce) * 10) / 10, Math.round((p[1] + cn) * 10) / 10]
             const cfgPath = `airfields/${id}.json`
             const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'))
-            cfg.runways = runways.map((r: SavedRunway) => ({ name: r.name, widthM: r.widthM, surface: r.surface, ...(r.circuit ? { circuit: r.circuit } : {}), confirmed: true, endsBng: r.ends.map(bng) }))
+            cfg.runways = runways.map((r: SavedRunway) => ({ name: r.name, widthM: r.widthM, surface: r.surface, ...(r.circuit ? { circuit: r.circuit } : {}), ...kept(r), confirmed: true, endsBng: r.ends.map(bng) }))
             cfg.start = { bng: bng(start), heading }
             cfg.windsocks = windsocks.map((w) => ({ bng: bng(w.position), heightM: w.heightM }))
             cfg.barriers = barriers.map((b) => ({ kind: b.kind, heightM: b.heightM, pointsBng: b.points.map(bng) }))

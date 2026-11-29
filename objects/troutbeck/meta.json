@@ -1,0 +1,15 @@
+{
+ "id": "troutbeck",
+ "centreBng": [
+  338944.0,
+  527872.0
+ ],
+ "trees": 11339,
+ "buildings": 491,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

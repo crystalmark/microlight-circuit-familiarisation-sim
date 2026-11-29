@@ -548,6 +548,7 @@ def main() -> None:
         "runways": [{"name": r["name"], "widthM": r["widthM"], "confirmed": r.get("confirmed", False),
                      "surface": r.get("surface", "long-grass"),
                      **({"circuit": r["circuit"]} if r.get("circuit") else {}),
+                     **({"emergencyOnly": True} if r.get("emergencyOnly") else {}),
                      "ends": [local(p) for p in r["endsBng"]]} for r in cfg.get("runways", [])],
         "start": {"position": local(cfg["start"]["bng"]), "heading": cfg["start"]["heading"]},
         "windsocks": [{"position": local(w["bng"]), "heightM": w["heightM"]} for w in cfg.get("windsocks", [])],
@@ -556,6 +557,9 @@ def main() -> None:
         **({"overheadJoinFt": cfg["overheadJoinFt"]} if cfg.get("overheadJoinFt") else {}),
         **({"deadsideMaxM": cfg["deadsideMaxM"]} if cfg.get("deadsideMaxM") else {}),
         **({"radio": cfg["radio"]} if cfg.get("radio") else {}),
+        # signs beside the taxiways: holding point names and the like
+        **({"signs": [{"text": s["text"], "kind": s["kind"], "position": local(s["bng"]), "facing": s["facing"]}
+                      for s in cfg["signs"]]} if cfg.get("signs") else {}),
         # an airfield's own circuits, where it publishes ones that are not plain rectangles
         **({"patterns": [{**{k: v for k, v in pat.items() if k != "cornersBng"}, "corners": [local(c) for c in pat["cornersBng"]]}
                          for pat in cfg["patterns"]]} if cfg.get("patterns") else {}),
@@ -572,6 +576,11 @@ def main() -> None:
         if (out / name).exists():
             pack[key] = name
     (out / "pack.json").write_text(json.dumps(pack, indent=1))
+    # Trees and buildings somebody has already found for this airfield are in objects/<id>/:
+    # put them in, tinted from the photo just downloaded, unless this pack has its own.
+    import shared_objects
+    if "trees" not in pack and (shared_objects.SHARED / cfg["id"] / "meta.json").exists():
+        print("objects:", shared_objects.install(shared_objects.SHARED / cfg["id"], out))
     write_index()
     print("wrote", out)
 

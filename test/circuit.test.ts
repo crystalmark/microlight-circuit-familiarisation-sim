@@ -212,3 +212,13 @@ test('a limited dead side: East Fortune joins at 1,500 ft and comes down between
     console.log(`  runway ${d.number}: ${((dead[dead.length - 1].along - dead[0].along) / 1000).toFixed(1)} km of descent on the dead side, never more than ${Math.max(...dead.map(north)).toFixed(0)} m north of the runway`)
   }
 })
+
+test('a grass runway beside a hard one keeps its own name: 01G/19G', async () => {
+  const { directions } = await import('../src/circuit.ts')
+  const [north, south] = directions({ name: '01G/19G', ends: [[0, 0], [100, 570]], circuit: { heightFt: 800, hand: { '01G': 'left', '19G': 'right' } } })
+  assert.equal(north.number, '01G')
+  assert.equal(south.number, '19G')
+  assert.equal(north.hand, 'left')
+  assert.equal(south.hand, 'right')
+  assert.equal(north.assumed, false)
+})

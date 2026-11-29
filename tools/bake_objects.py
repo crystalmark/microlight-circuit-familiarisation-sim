@@ -32,7 +32,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
-from bake import CACHE, GRID, ROOT, SURFACE, UA, VEGETATION, fill_gaps, lidar, scot_lidar, to_bng  # noqa: E402
+from bake import CACHE, GRID, ROOT, SURFACE, UA, VEGETATION, fill_gaps, lidar, lidar_box, scot_lidar, to_bng  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -61,6 +61,27 @@ USUAL_HEIGHT = {"hangar": 9, "industrial": 7, "barn": 7, "farm": 6, "farm_auxili
                 "garage": 3, "shed": 3, "hut": 3, "roof": 3, "greenhouse": 4}
 
 
+def turbine_height(e: float, n: float) -> float:
+    """How high a wind turbine outside the surveyed square stands, from a small piece of the same survey; 0 if it cannot be told."""
+    try:
+        top = lidar_box(e - 20, n - 20, e + 20, n + 20, 1, "turbine_surface", SURFACE)
+        ground = lidar_box(e - 20, n - 20, e + 20, n + 20, 1, "turbine_ground")
+        top = top[np.isfinite(top) & (top > -1000) & (top < 5000)]
+        ground = ground[np.isfinite(ground) & (ground > -1000) & (ground < 5000)]
+        return float(top.max() - np.percentile(ground, 10)) if len(top) and len(ground) else 0.0
+    except Exception as exc:  # noqa: BLE001
+        print(f"    turbine at {e:.0f}, {n:.0f}: {str(exc)[:70]}", flush=True)
+        return 0.0
+
+
+def metres(text: str | None) -> float:
+    """A height or width from a map tag such as "80" or "80 m"; 0 if it is not a number."""
+    try:
+        return float((text or "").split()[0])
+    except (ValueError, IndexError):
+        return 0.0
+
+
 def osm_things(cfg: dict, box: tuple[float, float, float, float]) -> dict | None:
     """Building outlines, wind turbines and aircraft on show from OpenStreetMap, kept in cache/osm/<id>.json.
 
@@ -77,7 +98,8 @@ def osm_things(cfg: dict, box: tuple[float, float, float, float]) -> dict | None
     w, s_ = to_wgs.transform(box[0], box[1])
     e, n = to_wgs.transform(box[2], box[3])
     near = f"({s_:.4f},{w:.4f},{n:.4f},{e:.4f})"
-    wide = f"({s_ - 0.02:.4f},{w - 0.035:.4f},{n + 0.02:.4f},{e + 0.035:.4f})"
+    # wind turbines are looked for about 5 km further out than buildings: they are seen from a long way off
+    wide = f"({s_ - 0.045:.4f},{w - 0.075:.4f},{n + 0.045:.4f},{e + 0.075:.4f})"
     query = ('[out:json][timeout:90];('
              f'way["building"]{near};'
              f'node["generator:source"="wind"]{wide};way["generator:source"="wind"]{wide};'
@@ -224,6 +246,8 @@ def main() -> None:
             tags = el.get("tags", {})
             if "building" not in tags or el["type"] != "way" or len(el.get("geometry", [])) < 4:
                 continue
+            if tags.get("historic") == "aircraft":
+                continue   # an aircraft on show is sometimes mapped as a building too (Carlisle's Vulcan): it is modelled as an aircraft below
             pts = [to_px(g["lon"], g["lat"]) for g in el["geometry"]]
             xs_, ys_ = [p[0] for p in pts], [p[1] for p in pts]
             x0, x1, y0, y1 = int(min(xs_)) - 9, int(max(xs_)) + 10, int(min(ys_)) - 9, int(max(ys_)) + 10
@@ -285,9 +309,16 @@ def main() -> None:
                     patch = dsm[int(y) - 5:int(y) + 6, int(x) - 5:int(x) + 6]
                     if np.isfinite(patch).any():
                         hub = float(np.nanmax(patch)) - ground_at(x, y)
-                surveyed = 8 <= hub <= 120
-                hub = hub if surveyed else 25.0
-                features["turbines"].append({"at": here, "hubM": round(hub, 1), "rotorM": round(hub * 0.8, 1), "surveyed": surveyed})
+                elif "ea" in sources:
+                    # outside the square that was surveyed for trees and buildings: look at the survey just round it
+                    hub = turbine_height(e_c + here[0], n_c + here[1])
+                surveyed = 8 <= hub <= 160
+                # failing the survey, what the map says; failing that, a small farm turbine
+                said = metres(tags.get("height:hub"))
+                hub = hub if surveyed else said if 8 <= said <= 160 else 25.0
+                across = metres(tags.get("rotor:diameter"))
+                rotor = across if 5 <= across <= 200 else hub * 0.8
+                features["turbines"].append({"at": here, "hubM": round(hub, 1), "rotorM": round(rotor, 1), "surveyed": surveyed})
                 if covered:
                     reach = int(max(6, hub * 0.4))   # the sweep of the blades, seen from above
                     yy, xx = np.ogrid[-reach:reach + 1, -reach:reach + 1]
@@ -341,6 +372,9 @@ def main() -> None:
         pack["features"] = "features.json"
     (out / "pack.json").write_text(json.dumps(pack, indent=1))
     print("wrote", out)
+    # and the copy that goes into git for other people, without the colours taken from the photo
+    import shared_objects
+    print("shared:", shared_objects.export(out))
 
     if debug:
         # the middle 1.4 km, 2 pixels to the metre, with finds drawn on

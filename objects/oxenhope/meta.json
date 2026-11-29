@@ -1,0 +1,15 @@
+{
+ "id": "oxenhope",
+ "centreBng": [
+  404480,
+  435200
+ ],
+ "trees": 14180,
+ "buildings": 1765,
+ "turbines": 36,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

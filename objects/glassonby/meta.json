@@ -1,0 +1,15 @@
+{
+ "id": "glassonby",
+ "centreBng": [
+  357888.0,
+  538112.0
+ ],
+ "trees": 19759,
+ "buildings": 442,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

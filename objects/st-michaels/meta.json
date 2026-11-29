@@ -1,0 +1,15 @@
+{
+ "id": "st-michaels",
+ "centreBng": [
+  348160.0,
+  439808.0
+ ],
+ "trees": 8703,
+ "buildings": 1071,
+ "turbines": 0,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

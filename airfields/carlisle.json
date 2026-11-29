@@ -58,11 +58,82 @@
     ],
     "heading": 240
   },
-  "windsocks": [],
+  "windsocks": [
+    {
+      "bng": [
+        347700.5,
+        560443.7
+      ],
+      "heightM": 6
+    },
+    {
+      "bng": [
+        348768.6,
+        561081.8
+      ],
+      "heightM": 6
+    },
+    {
+      "bng": [
+        348279.9,
+        560857.9
+      ],
+      "heightM": 6
+    }
+  ],
   "barriers": [],
-  "proceduresSource": "Carlisle Lake District Airport's own airfield information page: circuits left-hand unless told otherwise; 06/24 1,829 x 30 m and 01/19 883 x 22 m, asphalt; radio 123.605. The 1,000 ft circuit height is from a flight-simulation site only. Found by web research on 27 Nov 2026.",
+  "proceduresSource": "Carlisle Lake District Airport's own airfield information page: circuits left-hand unless told otherwise; 06/24 1,829 x 30 m and 01/19 883 x 22 m, asphalt; radio 123.605. The 1,000 ft circuit height for fixed-wing, all left-hand, and Carlisle Radio 123.605 are confirmed by the SkyDemon plate of 28 Nov 2026. Found by web research on 27 Nov 2026.",
   "radio": {
     "station": "Carlisle Radio",
     "frequency": "123.605"
-  }
+  },
+  "signs": [
+    {
+      "text": "E",
+      "kind": "location",
+      "bng": [
+        348083.6,
+        560768.5
+      ],
+      "facing": 304
+    },
+    {
+      "text": "C1",
+      "kind": "location",
+      "bng": [
+        348216.6,
+        560715.5
+      ],
+      "facing": 303
+    },
+    {
+      "text": "D1",
+      "kind": "location",
+      "bng": [
+        348137.5,
+        560636.7
+      ],
+      "facing": 2
+    },
+    {
+      "text": "F",
+      "kind": "location",
+      "bng": [
+        348382.5,
+        560580.2
+      ],
+      "facing": 123
+    },
+    {
+      "text": "C",
+      "kind": "report",
+      "bng": [
+        348483.0,
+        560455.0
+      ],
+      "facing": 330
+    }
+  ],
+  "signsSource": "SkyDemon plate for Carlisle (EGNC), 28 Nov 2026, from the owner: holding points E, C1, D1 and F, and the reporting point C at the South Apron. Positions of the four holding points are OpenStreetMap's (its C and D are the plate's C1 and D1); each sign stands 4 m off the left edge of its taxiway as you taxi towards the runway it guards (E: 01/19; C1, D1 and F: 06/24). The C sign is placed from the plate by eye, just off the south-east side of the South Apron about 45 m west of the small building there, and may be tens of metres out. What the real signs look like has not been checked.",
+  "windsocksSource": "OpenStreetMap, three windsocks, which agree with the three on the SkyDemon plate (28 Nov 2026). Heights assumed."
 }

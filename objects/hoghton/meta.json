@@ -1,0 +1,15 @@
+{
+ "id": "hoghton",
+ "centreBng": [
+  359936.0,
+  428032.0
+ ],
+ "trees": 25334,
+ "buildings": 4826,
+ "turbines": 4,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

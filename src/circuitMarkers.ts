@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { legName, overheadFt, type CircuitPoint, type Direction, type Leg } from './circuit'
+import { joinIsTextbook, legName, overheadFt, type CircuitPoint, type Direction, type Leg } from './circuit'
 import type { Calls } from './radio'
 
 // Guidance drawn in the sky, for a circuit or an overhead join: a line to follow, a gate
@@ -19,6 +19,8 @@ const GATE_H = 36
 const BAR = 1.6
 /** Keep the markers at least this far above the ground where a hill comes up under the circuit. */
 const CLEAR = 20
+/** The line is drawn only where the circuit is this far above the airfield, metres. */
+const LINE_ABOVE = 4
 
 const TITLE_PX = 96
 const SAY_PX = 40
@@ -108,16 +110,29 @@ export class CircuitMarkers {
       return b - a > 0.3 ? CLIMBING : b - a < -0.3 ? DESCENDING : LEVEL
     }
 
-    // the line: a thin tube, so it shows from any side
+    // The line: a thin tube, so it shows from any side. It is left out along the ground. There
+    // it ran down the middle of the runway at the height of the pilot's head: unseen from
+    // inside, and a pale wall across half the view from a start a metre or two to one side.
     const sides = 5
-    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(world, false, 'centripetal'), path.length - 1, 1.3, sides, false)
-    const colours = new Float32Array(tube.attributes.position.count * 3)
-    for (let ring = 0; ring < path.length; ring++) {
-      const c = colourAt(ring)
-      for (let k = 0; k <= sides; k++) c.toArray(colours, (ring * (sides + 1) + k) * 3)
+    let run: number[] = []
+    const draw = () => {
+      if (run.length >= 3) {
+        const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(run.map((i) => world[i]), false, 'centripetal'), run.length - 1, 1.3, sides, false)
+        const colours = new Float32Array(tube.attributes.position.count * 3)
+        run.forEach((i, ring) => {
+          const c = colourAt(i)
+          for (let k = 0; k <= sides; k++) c.toArray(colours, (ring * (sides + 1) + k) * 3)
+        })
+        tube.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+        this.group.add(new THREE.Mesh(tube, this.material))
+      }
+      run = []
     }
-    tube.setAttribute('color', new THREE.BufferAttribute(colours, 3))
-    this.group.add(new THREE.Mesh(tube, this.material))
+    for (let i = 0; i < path.length; i++) {
+      if (path[i].aal > LINE_ABOVE) run.push(i)
+      else draw()
+    }
+    draw()
 
     // the gates: frames set square across the line
     const bars: THREE.BufferGeometry[] = []
@@ -150,12 +165,15 @@ export class CircuitMarkers {
       const on = path.map((p, i) => ({ p, i })).filter(({ p }) => p.leg === leg && p.aal > 12)
       if (!on.length) continue
       const mid = on[Math.floor(on.length / 2)]
-      const height = Math.round((mid.p.aal / 0.3048) / 50) * 50
+      // heights on the signs are above the airfield, as the altimeter reads them on QFE
+      const height = Math.round(Math.max(0, mid.p.aal - (direction.raiseM ?? 0)) / 0.3048 / 50) * 50
+      // a circuit nobody has published is the usual left-hand at 1,000 ft: say so where it is read
+      const guess = direction.assumed ? ' · ASSUMED' : ''
       const text =
         leg === 'overhead' ? `OVERHEAD ${direction.number} · ${ft(overheadFt(direction))} ft`
         : leg === 'deadside' ? `${legName(leg)} · to ${ft(direction.heightFt)} ft`
         : leg === 'join' ? `${legName(leg)} · ${ft(direction.heightFt)} ft`
-        : leg === 'downwind' ? `${legName(leg)} ${direction.number} · ${ft(direction.heightFt)} ft`
+        : leg === 'downwind' ? `${legName(leg)} ${direction.number} · ${ft(direction.heightFt)} ft${guess}`
         : leg === 'final' ? `FINAL ${direction.number}${direction.pattern?.finalTurnMinFt ? ` · turn not below ${direction.pattern.finalTurnMinFt} ft` : ''}`
         : `${legName(leg)} · ${ft(height)} ft`
       // the call for this leg. The climb-out has none: the one before take-off is made on
@@ -172,7 +190,7 @@ export class CircuitMarkers {
     const overhead = path.filter((p) => p.leg === 'overhead')
     if (overhead.length) {
       const centre = overhead.reduce((sum, p) => sum.add(place(p)), new THREE.Vector3()).divideScalar(overhead.length)
-      const sign = labelBoard(`OVERHEAD JOIN · RUNWAY ${direction.number} ${direction.hand.toUpperCase()}-HAND`, 90, 'rgba(70, 40, 140, 0.85)')
+      const sign = labelBoard(`OVERHEAD JOIN · RUNWAY ${direction.number} ${direction.hand.toUpperCase()}-HAND${joinIsTextbook(direction) ? ' · TEXTBOOK, NOT PUBLISHED' : ''}`, 90, 'rgba(70, 40, 140, 0.85)')
       sign.position.copy(centre).add(new THREE.Vector3(0, 130, 0))
       this.signs.push(sign)
       this.group.add(sign)

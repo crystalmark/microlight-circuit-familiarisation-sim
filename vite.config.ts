@@ -1,15 +1,158 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { Server, Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { defineConfig, type Plugin } from 'vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+import { isJpeg, isNearby, SHOT_MAX_BYTES, SHOT_MAX_KEPT, shotName, tidyShotInfo } from './src/shots.ts'
 
 // `npm run dev`        http://localhost:5173, for working on the Mac
 // `npm run dev:quest`  https on the local network, port 5174. The headset's
 //                      browser only allows VR on https pages.
 export default defineConfig(({ mode }) => ({
-  plugins: [airfieldApi(), ...(mode === 'quest' ? [basicSsl()] : [])],
+  plugins: [airfieldApi(), shotsApi(), ...(mode === 'quest' ? [basicSsl(), visitors(), plainToSecure()] : [])],
   server: mode === 'quest' ? { host: true, port: 5174, strictPort: true } : { port: 5173, strictPort: true },
 }))
+
+/**
+ * Says in the server's own output who has opened the page from another machine, and when a
+ * secure connection from one could not be set up. When the headset "cannot reach the
+ * server" this tells the three cases apart: nothing arriving at all (the network, or the
+ * wrong address), connections arriving but refused by the headset's browser (the
+ * certificate warning has to be accepted again), and pages being served (look in the
+ * headset's browser for the fault).
+ */
+function visitors(): Plugin {
+  const stamp = () => new Date().toTimeString().slice(0, 8)
+  const from = (address: string | undefined) => (address ?? '?').replace(/^::ffff:/, '')
+  const local = (address: string | undefined) => /^(127\.|::1$)/.test(from(address))
+  return {
+    name: 'visitors',
+    configureServer(server) {
+      const refused = new Map<string, number>()
+      server.httpServer?.on('tlsClientError', (err: Error & { code?: string }, socket: { remoteAddress?: string }) => {
+        if (local(socket.remoteAddress)) return
+        const who = from(socket.remoteAddress)
+        const count = (refused.get(who) ?? 0) + 1
+        refused.set(who, count)
+        // the first few, and then now and again: a browser showing a certificate warning tries over and over
+        if (count <= 3 || count % 20 === 0) console.log(`${stamp()} ${who} connected, but no secure connection was made (${err.code ?? err.message})${count > 1 ? `, ${count} times now` : ''}`)
+      })
+      server.middlewares.use((req, _res, next) => {
+        const path = (req.url ?? '').split('?')[0]
+        if (!local(req.socket.remoteAddress) && (path === '/' || path.endsWith('.html'))) console.log(`${stamp()} ${from(req.socket.remoteAddress)} opened ${req.url}`)
+        next()
+      })
+    },
+  }
+}
+
+/**
+ * Sends a browser that asks in plain http on to https, on the same port.
+ *
+ * The headset's server speaks only https, because the headset's browser allows VR on
+ * nothing else. But a browser given a bare address, or one it has filled in from its
+ * history, asks in plain http, and a secure server answers that with nothing at all: the
+ * Quest's browser shows "empty response" and it looks as if the server were down. So each
+ * new connection is looked at before the secure server gets it. A secure one starts with
+ * the byte 22 and is passed on untouched; anything else is plain http and is answered with
+ * a redirect to the same address on https.
+ */
+function plainToSecure(): Plugin {
+  return {
+    name: 'plain-to-secure',
+    configureServer(server) {
+      const secure = server.httpServer as unknown as Server | null
+      if (!secure) return
+      const handlers = secure.listeners('connection') as ((socket: Socket) => void)[]
+      secure.removeAllListeners('connection')
+      secure.on('connection', (socket: Socket) => {
+        const drop = () => socket.destroy()
+        socket.on('error', drop)
+        // a connection that never says anything is not kept for ever
+        socket.setTimeout(30000, drop)
+        const first = () => {
+          if (socket.destroyed) return
+          const head = socket.read(1) as Buffer | null
+          if (head === null) {
+            if (!socket.readableEnded) socket.once('readable', first)
+            return
+          }
+          // put back, so whoever deals with the connection sees all of it
+          socket.unshift(head)
+          if (head[0] === 22) {
+            socket.removeListener('error', drop)
+            socket.setTimeout(0)
+            socket.removeAllListeners('timeout')
+            for (const handle of handlers) handle.call(secure, socket)
+            return
+          }
+          // all that has arrived so far, which is the whole request unless it is an odd one (read() gives it a piece at a time)
+          const pieces: Buffer[] = []
+          for (let piece = socket.read() as Buffer | null; piece !== null && pieces.length < 64; piece = socket.read() as Buffer | null) pieces.push(piece)
+          const asked = Buffer.concat(pieces).toString('latin1')
+          const path = /^[A-Z]+ (\/[\x21-\x7e]*) HTTP\//.exec(asked)?.[1] ?? '/'
+          const named = /^host: *([a-z0-9.\-[\]:]+) *$/im.exec(asked)?.[1]
+          const to = `https://${named ?? `${socket.localAddress?.replace(/^::ffff:/, '')}:${socket.localPort}`}${path}`
+          const page = `<!doctype html><meta charset="utf-8"><title>Flexwing sim</title><p>The sim is at <a href="${to.replace(/[<>"&]/g, '')}">${to.replace(/[<>"&]/g, '')}</a> (https, not http).</p>`
+          socket.end(`HTTP/1.1 302 Found\r\nLocation: ${to}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(page)}\r\nConnection: close\r\n\r\n${page}`)
+          console.log(`${new Date().toTimeString().slice(0, 8)} ${(socket.remoteAddress ?? '?').replace(/^::ffff:/, '')} asked in plain http: sent on to ${to}`)
+        }
+        socket.once('readable', first)
+      })
+    },
+  }
+}
+
+/**
+ * Keeps the screenshots the sim takes (K on the page; A or X held down in the headset).
+ * POST /api/shots with a JPEG as the body and a note of where it was taken in the `x-shot`
+ * header. Each is written to shots/ as a picture and a .json beside it, named by the time.
+ *
+ * Unlike saving the map, this has to answer the headset, which is another machine. So it
+ * takes only what it must: a JPEG of limited size from an address on the home network,
+ * under a name of its own making, into the one folder, and no more than a few hundred.
+ * The pictures show Esri's photos or Google's tiles, so shots/ is kept out of git.
+ */
+function shotsApi(): Plugin {
+  return {
+    name: 'shots-api',
+    configureServer(server) {
+      server.middlewares.use('/api/shots', (req, res) => {
+        const refuse = (code: number, why: string) => {
+          res.statusCode = code
+          res.end(why)
+        }
+        if (req.method !== 'POST') return refuse(404, '')
+        if (!isNearby(req.socket.remoteAddress ?? '')) return refuse(403, 'Screenshots are only taken from this network.')
+        const chunks: Buffer[] = []
+        let size = 0
+        req.on('data', (chunk: Buffer) => {
+          size += chunk.length
+          if (size <= SHOT_MAX_BYTES) chunks.push(chunk)
+        })
+        req.on('end', () => {
+          try {
+            if (size > SHOT_MAX_BYTES) throw new Error('the picture is too big')
+            const picture = Buffer.concat(chunks)
+            if (!isJpeg(picture)) throw new Error('not a JPEG picture')
+            const info = tidyShotInfo(JSON.parse(decodeURIComponent(String(req.headers['x-shot'] ?? ''))))
+            mkdirSync('shots', { recursive: true })
+            const kept = readdirSync('shots').filter((f) => f.endsWith('.jpg')).length
+            if (kept >= SHOT_MAX_KEPT) throw new Error(`shots/ already holds ${kept} pictures: clear some out`)
+            let name = shotName(new Date(), info.airfield)
+            for (let k = 2; existsSync(`shots/${name}.jpg`); k++) name = `${shotName(new Date(), info.airfield)}-${k}`
+            writeFileSync(`shots/${name}.jpg`, picture)
+            writeFileSync(`shots/${name}.json`, JSON.stringify({ taken: new Date().toISOString(), ...info }, null, 1) + '\n')
+            res.setHeader('content-type', 'application/json')
+            res.end(JSON.stringify({ ok: true, name, kept: kept + 1 }))
+          } catch (err) {
+            refuse(400, err instanceof Error ? err.message : String(err))
+          }
+        })
+      })
+    },
+  }
+}
 
 type Point = [number, number]
 interface SavedRunway {

@@ -319,6 +319,27 @@ async function main() {
       ctx.drawImage(photos[i], x0, y0, half * 2 * view.scale, half * 2 * view.scale)
     }
 
+    // places not to fly over, from the airfield's file: red patches, each with its name
+    ctx.lineCap = ctx.lineJoin = 'round'
+    for (const area of pack.avoidAreas ?? []) {
+      const pts = area.points.map(toScreen)
+      const r = Math.max(3, area.radiusM * view.scale)
+      ctx.fillStyle = ctx.strokeStyle = 'rgba(235, 60, 40, 0.35)'
+      ctx.beginPath()
+      if (pts.length === 1) {
+        ctx.arc(pts[0][0], pts[0][1], r, 0, Math.PI * 2)
+        ctx.fill()
+      } else {
+        ctx.lineWidth = 2 * r
+        ctx.moveTo(pts[0][0], pts[0][1])
+        for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1])
+        ctx.stroke()
+      }
+      if (r > 12) label(area.name, pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length, false)
+    }
+    ctx.lineCap = 'butt'
+    ctx.lineJoin = 'miter'
+
     // whatever is being edited goes on top
     const last = <T>(n: number, pick: number) => [...Array(n).keys()].sort((a, b) => Number(a === pick) - Number(b === pick)) as T[]
     for (const i of last<number>(runways.length, current)) drawRunway(i)

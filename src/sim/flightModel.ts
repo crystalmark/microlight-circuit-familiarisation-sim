@@ -154,6 +154,8 @@ export interface AircraftSpec {
    * the ground.
    */
   crosswindHoldMs2: number
+  /** The wind lifts the wing no harder for air over it faster than this, m/s: see the ground roll. */
+  crosswindFullMs: number
   groundTiltMaxRad: number
   /**
    * The air over the wing, m/s, above which a tip on the ground ends the run. Slower than
@@ -599,9 +601,15 @@ export class FlightModel {
     // The wind gets under the into-wind wing and lifts it; the pilot holds it down with the
     // bar. Left alone in enough crosswind, the wing goes over until its tip is on the ground.
     const through = Math.hypot(air, across)
-    const lifting = clamp((across * through) / s.crosswindHoldMs2, -1.5, 1.5)
-    const authority = clamp(through / s.trimMs, 0.3, 1.3)
-    const want = (clamp(c.roll, -1, 1) + lifting) * s.maxRollRate * authority
+    // The wind's lifting grows with the air over the wing only up to `crosswindFullMs`, about
+    // the speed the wheels leave the ground at; the bar's hold on the wing goes on growing.
+    // It was fitted to the take-off roll, which never gets faster than that on the wheels, and
+    // was left growing with the square of the speed: on the landing roll, arriving at 60 mph,
+    // 5 kt across with the bar left alone had the tip on the ground in two and a half seconds.
+    const felt = Math.min(through, s.crosswindFullMs)
+    const lifting = clamp((across * felt) / s.crosswindHoldMs2, -1.5, 1.5)
+    const authority = (speed: number) => clamp(speed / s.trimMs, 0.3, 1.3)
+    const want = (clamp(c.roll, -1, 1) * authority(through) + lifting * authority(felt)) * s.maxRollRate
     this.rollRate += (want - this.rollRate) * Math.min(1, dt / 0.4)
     this.bank += (this.rollRate - this.bank / 1.5) * dt
     if (Math.abs(this.bank) >= s.groundTiltMaxRad) {
@@ -610,7 +618,7 @@ export class FlightModel {
       // standing or taxiing it just rests there; at speed it is a wingtip dug in
       if (through > s.tipStrikeMs && this.v > 5) {
         // say whose doing it was: the wind's, or the bar held over further than the wind was pushing
-        const held = Math.sign(c.roll) === Math.sign(this.bank) && Math.abs(c.roll) > Math.abs(lifting)
+        const held = Math.sign(c.roll) === Math.sign(this.bank) && Math.abs(c.roll) * authority(through) > Math.abs(lifting) * authority(felt)
         this.crashed = `${held ? 'The wing was held over' : 'The wind got under the wing'}: wingtip on the ground`
       }
     }

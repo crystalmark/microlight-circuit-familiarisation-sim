@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Pack } from './scenery'
+import { findMast, MAST_REACH, MAST_STEP, ROUGHEST_ACROSS } from './googleMatch.ts'
 
 // One-off things near an airfield that are worth having as landmarks: wind turbines, which
 // also show the wind, and aircraft standing outside at a museum. tools/bake_objects.py finds
@@ -41,12 +42,45 @@ const PAINT: [RegExp, number, number][] = [
   [/concorde/i, 0xf4f4f2, 0x24346e],
 ]
 
+/** Google's ground is searched for a turbine's own mast when the aircraft is within this far, on tiles no wider than this, metres. */
+const HUNT_WITHIN = 1600
+const HUNT_ACROSS = 100
+
+interface Standing {
+  thing: THREE.Object3D
+  e: number
+  n: number
+  own: number
+  finest: number
+  /** True for a turbine that has been moved onto Google's own mast. */
+  onMast?: boolean
+}
+
+interface Turbine {
+  head: THREE.Group
+  rotor: THREE.Group
+  blades: THREE.Mesh
+  at: THREE.Vector3
+  radius: number
+  whole: THREE.Group
+  /** Where the map has it. */
+  e: number
+  n: number
+  hub: number
+  stands: Standing
+  /** The width of the tile it stood on when Google's ground was last searched for its mast, metres. */
+  hunted: number
+}
+
 export class Features {
   readonly group = new THREE.Group()
   triangles = 0
-  private turbines: { head: THREE.Group; rotor: THREE.Group; blades: THREE.Mesh; at: THREE.Vector3; radius: number }[] = []
+  private turbines: Turbine[] = []
+  /** The turbine Google's ground is being searched round for a mast of its own, and what has been sounded so far. */
+  private hunt: { of: Turbine; heights: (number | null)[]; across: number } | null = null
+  private sinceHunt = 0
   /** Everything that stands on the ground, with where it stands, the sim's own height there, and the finest tile it has been stood on. */
-  private standing: { thing: THREE.Object3D; e: number; n: number; own: number; finest: number }[] = []
+  private standing: Standing[] = []
   private sinceStood = Infinity
 
   /**
@@ -55,22 +89,77 @@ export class Features {
    * A reading is used only if it comes from a tile as fine as the finest yet seen there, so
    * nothing hops about when a coarser tile is swapped in for a moment.
    */
-  standOn(surface: ((e: number, n: number) => { height: number; across: number } | null) | null, dt: number) {
-    this.sinceStood += dt
-    if (surface && this.sinceStood < 2) return
-    this.sinceStood = 0
-    for (const s of this.standing) {
-      if (!surface) {
+  standOn(surface: ((e: number, n: number) => { height: number; across: number } | null) | null, dt: number, e = 0, n = 0) {
+    if (!surface) {
+      for (const s of this.standing) {
         s.thing.position.y = s.own
         s.finest = Infinity
-        continue
       }
-      const there = surface(s.e, s.n)
-      // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
-      if (!there || Math.abs(there.height - s.own) > 25 || there.across > s.finest * 1.05) continue
-      s.finest = Math.min(s.finest, there.across)
-      s.thing.position.y = there.height
+      for (const t of this.turbines) {
+        t.whole.position.set(t.e, t.stands.own, -t.n)
+        t.whole.scale.setScalar(1)
+        t.hunted = Infinity
+        t.stands.onMast = false
+      }
+      this.hunt = null
+      this.sinceStood = Infinity
+      return
     }
+    if (!this.standing.length) return
+    if (this.findMasts(surface, dt, e, n)) return
+    // One at a time, each of them every two seconds or so. (All of them used to be read in
+    // the one frame: thirty soundings at once where there is a wind farm.)
+    this.sinceStood += dt
+    if (this.sinceStood < Math.max(0.05, 2 / this.standing.length)) return
+    this.sinceStood = 0
+    const s = this.standing[this.nextStood % this.standing.length]
+    this.nextStood = (this.nextStood + 1) % this.standing.length
+    // read from a tile as fine as they come: nothing better will arrive; and one moved onto Google's own mast stays there
+    if (s.finest < 30 || s.onMast) return
+    const there = surface(s.e, s.n)
+    // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
+    if (!there || Math.abs(there.height - s.own) > 25 || there.across > s.finest * 1.05 || there.across > ROUGHEST_ACROSS) return
+    s.finest = Math.min(s.finest, there.across)
+    s.thing.position.y = there.height
+  }
+  private nextStood = 0
+
+  /**
+   * Where Google's ground has a turbine's mast in it, move the sim's turbine onto it (see
+   * `findMast`). The nearest turbine within a mile that stands on a fine tile is searched
+   * round, twenty soundings a second, each once for each fineness of tile. True if a
+   * sounding was made, so that no other is made in the same frame.
+   */
+  private findMasts(surface: (e: number, n: number) => { height: number; across: number } | null, dt: number, e: number, n: number): boolean {
+    this.sinceHunt += dt
+    if (this.sinceHunt < 0.05) return false
+    const side = (2 * MAST_REACH) / MAST_STEP + 1
+    if (!this.hunt) {
+      let nearest = HUNT_WITHIN
+      for (const t of this.turbines) {
+        const away = Math.hypot(t.e - e, t.n - n)
+        // (Google's tiles show a mast once they are down to a few tens of metres across)
+        if (away > nearest || t.stands.onMast || t.stands.finest > HUNT_ACROSS || t.stands.finest > t.hunted * 0.6) continue
+        nearest = away
+        this.hunt = { of: t, heights: [], across: t.stands.finest }
+      }
+      if (!this.hunt) return false
+    }
+    this.sinceHunt = 0
+    const { of, heights } = this.hunt
+    const i = heights.length
+    const there = surface(of.e + ((i % side) - (side - 1) / 2) * MAST_STEP, of.n + (Math.floor(i / side) - (side - 1) / 2) * MAST_STEP)
+    heights.push(there ? there.height : null)
+    if (heights.length < side * side) return true
+    of.hunted = this.hunt.across
+    this.hunt = null
+    const mast = findMast(heights, side, MAST_STEP, of.hub)
+    if (!mast) return true
+    of.whole.position.set(of.e + mast.east, mast.ground, -(of.n + mast.north))
+    // as tall as Google's, within reason: its top may be a blade caught pointing up
+    of.whole.scale.setScalar(Math.max(0.75, Math.min(1.35, mast.tall / of.hub)))
+    of.stands.onMast = true
+    return true
   }
 
   static async load(base: string, pack: Pack, ground: Ground): Promise<Features | null> {
@@ -108,7 +197,8 @@ export class Features {
     const radius = rotor / 2
     const whole = new THREE.Group()
     whole.position.set(at[0], ground(at[0], at[1]), -at[1])
-    this.standing.push({ thing: whole, e: at[0], n: at[1], own: whole.position.y, finest: Infinity })
+    const stands: Standing = { thing: whole, e: at[0], n: at[1], own: whole.position.y, finest: Infinity }
+    this.standing.push(stands)
     const foot = Math.max(0.35, hub * 0.028)
     whole.add(new THREE.Mesh(new THREE.CylinderGeometry(foot * 0.55, foot, hub, 10).translate(0, hub / 2, 0), TOWER))
 
@@ -134,7 +224,7 @@ export class Features {
     head.add(spin)
     whole.add(head)
     this.group.add(whole)
-    this.turbines.push({ head, rotor: spin, blades, at: whole.position, radius })
+    this.turbines.push({ head, rotor: spin, blades, at: whole.position, radius, whole, e: at[0], n: at[1], hub, stands, hunted: Infinity })
   }
 
   /**

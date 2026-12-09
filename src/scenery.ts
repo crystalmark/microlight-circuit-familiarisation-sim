@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { CircuitSetting, Pattern } from './circuit'
 import type { SurfaceKind } from './sim/surface'
+import { gridHeight, smoothRunways } from './runwayGround'
+import { makeRing, stitch, type Ring } from './rings'
 
 // A scenery pack is a set of nested square rings centred on the airfield (see
 // tools/bake.py). Each ring is a grid of heights with one photo draped on it.
@@ -40,6 +42,11 @@ export interface Pack {
   deadsideMaxM?: number
   /** The airfield's own circuits, where it publishes ones that are not plain rectangles. */
   patterns?: Pattern[]
+  /**
+   * Places the airfield asks pilots not to fly over: a village, a farm, a row of houses. Each is
+   * everything within `radiusM` of a point, or of the line through several points.
+   */
+  avoidAreas?: { name: string; radiusM: number; points: [number, number][] }[]
   /** Who to call and on what frequency, where the airfield publishes it: "East Fortune Radio", "118.755". */
   radio?: { station: string; frequency: string }
   /**
@@ -55,15 +62,6 @@ export interface Pack {
   features?: string
   rings: PackRing[]
   attribution: string
-}
-
-interface Ring {
-  size: number
-  half: number
-  n: number
-  cell: number
-  /** n * n heights in metres, row 0 along the north edge. */
-  h: Float32Array
 }
 
 export interface SceneryOptions {
@@ -113,6 +111,8 @@ export class Scenery {
       pack.rings.map(async (r) => new Uint16Array(await (await fetch(`${base}/${r.heights}`)).arrayBuffer())),
     )
     pack.rings.forEach((r, i) => s.rings.push(makeRing(r, raws[i], opts.decimate)))
+    // the survey is a few centimetres out from one point to the next: nothing in a field, a hammering under the wheels
+    smoothRunways(s.rings, pack.runways)
 
     // Make each ring's outer edge follow the coarser ring around it, so there are no cracks.
     for (let i = 0; i < s.rings.length - 1; i++) stitch(s.rings[i], s.rings[i + 1])
@@ -148,42 +148,8 @@ export class Scenery {
   }
 }
 
-function makeRing(r: PackRing, raw: Uint16Array, decimate: number): Ring {
-  const n = (r.grid - 1) / decimate + 1
-  const h = new Float32Array(n * n)
-  for (let row = 0; row < n; row++) {
-    for (let col = 0; col < n; col++) {
-      h[row * n + col] = r.heightMin + raw[row * decimate * r.grid + col * decimate] * r.heightScale
-    }
-  }
-  return { size: r.size, half: r.size / 2, n, cell: r.size / (n - 1), h }
-}
-
 function sample(r: Ring, e: number, n: number): number {
-  const max = r.n - 1
-  const x = Math.min(max, Math.max(0, (e + r.half) / r.cell))
-  const y = Math.min(max, Math.max(0, (r.half - n) / r.cell))
-  const c = Math.min(max - 1, Math.floor(x))
-  const w = Math.min(max - 1, Math.floor(y))
-  const fx = x - c
-  const fy = y - w
-  const i = w * r.n + c
-  const top = r.h[i] + (r.h[i + 1] - r.h[i]) * fx
-  const bottom = r.h[i + r.n] + (r.h[i + r.n + 1] - r.h[i + r.n]) * fx
-  return top + (bottom - top) * fy
-}
-
-function stitch(inner: Ring, outer: Ring) {
-  const n = inner.n
-  const at = (row: number, col: number) => {
-    inner.h[row * n + col] = sample(outer, -inner.half + col * inner.cell, inner.half - row * inner.cell)
-  }
-  for (let k = 0; k < n; k++) {
-    at(0, k)
-    at(n - 1, k)
-    at(k, 0)
-    at(k, n - 1)
-  }
+  return gridHeight(r, e, n)
 }
 
 function buildMeshes(r: Ring, holeHalf: number, material: THREE.Material): THREE.Mesh[] {

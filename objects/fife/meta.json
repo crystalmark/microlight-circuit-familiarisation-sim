@@ -1,0 +1,15 @@
+{
+ "id": "fife",
+ "centreBng": [
+  324608.0,
+  699904.0
+ ],
+ "trees": 22920,
+ "buildings": 5241,
+ "turbines": 22,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

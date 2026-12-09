@@ -1,27 +1,31 @@
 import * as THREE from 'three'
-import { VRButton } from 'three/addons/webxr/VRButton.js'
-import { circuitPath, describeCircuit, describeJoin, directions, overheadFt, overheadJoinPath, type GuidanceKind } from './circuit'
+import { circuitPath, describeCircuit, describeJoin, directions, finalStart, joinIsTextbook, overheadFt, overheadJoinPath, type GuidanceKind } from './circuit'
 import { CircuitMarkers } from './circuitMarkers'
 import { DEFAULT_CALLSIGN, radioCalls, stationFor, tidyCallsign } from './radio'
 import { RadioPrompter } from './radioPrompt'
 import { HeightCue } from './heightCue'
 import { GroundDetail } from './groundDetail'
 import { CLOUD, COVERS, Clouds, type Cover } from './clouds'
+import { CreditPlate, googleCredit } from './credit'
+import { EnterVr } from './enterVr'
 import { Features } from './features'
 import { AircraftShadow } from './shadow'
-import { BOUNCE_M, gradeLanding, spotOn, type Grade } from './sim/landing'
+import { BOUNCE_M, gradeLanding, rollOut, spotOn, type Grade, type LandingReport, type Spot } from './sim/landing'
 import type { Touchdown } from './sim/flightModel'
 import { GoogleGround } from './googleGround'
+import { keepShot, Screenshots } from './screenshot'
 import { Input } from './controls'
 import { Landscape } from './landscape'
 import { AirfieldObjects } from './objects'
 import { Scenery } from './scenery'
 import { TANK_L, loadedKg, quikR, tidyLoad, type Load } from './sim/aircraft'
 import { FlightModel, type World } from './sim/flightModel'
+import { paces } from './sim/pace'
 import { describe, ground, type SurfaceKind } from './sim/surface'
 import { HORIZON, makeSky } from './sky'
 import { Tablet } from './tablet'
 import { Trike, cockpitLights } from './trike'
+import { VrGate, type GroundLoading } from './vrGate'
 
 const params = new URLSearchParams(location.search)
 const isHeadset = /OculusBrowser|Quest/i.test(navigator.userAgent)
@@ -87,6 +91,9 @@ async function airfieldChooser() {
 }
 airfieldChooser()
 
+/** How long the cockpit takes to go from leaning half as much as the wing to all of it, and back, seconds. */
+const LEAN_EASE_S = 0.4
+
 const hud = document.getElementById('hud')!
 const msg = document.getElementById('msg')!
 
@@ -101,7 +108,25 @@ renderer.xr.setReferenceSpaceType('local') // origin = where the headset is when
 // ?foveation=1 and ?sharp=1 give the speed back.
 renderer.xr.setFoveation(Number(params.get('foveation') ?? 0))
 renderer.xr.setFramebufferScaleFactor(Math.min(1.6, Math.max(0.7, Number(params.get('sharp') ?? 1.2))))
-document.body.append(renderer.domElement, VRButton.createButton(renderer))
+const enterVr = new EnterVr(renderer)
+document.body.append(renderer.domElement, enterVr.button)
+// The button waits until there is ground worth going in for (see vrGate.ts): the sim loaded,
+// and Google's ground, where that is chosen, all arrived and at the runway's height.
+// `groundLoading` is set once the sim has started; it gives Google's ground, or null on the sim's own.
+let groundLoading: (() => (GroundLoading & object) | null) | null = null
+{
+  const gate = new VrGate()
+  let then = performance.now()
+  setInterval(() => {
+    const now = performance.now()
+    const dt = Math.min(2, (now - then) / 1000)
+    then = now
+    const ground = groundLoading ? groundLoading() : null
+    const { open, label } = gate.update(dt, groundLoading !== null, ground, ground)
+    // only "enter" is held back: never the way out of a session, nor a message that there is no VR here
+    enterVr.allow(open, label)
+  }, 250)
+}
 
 const scene = new THREE.Scene()
 scene.fog = new THREE.Fog(HORIZON, 800, 30000)
@@ -161,6 +186,44 @@ function recentre() {
   seat.position.copy(camera.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw).negate()
   seat.updateMatrix()
 }
+
+/** Out of the headset: the view goes back to the pilot's seat, looking ahead, as the page draws it. */
+function backToPage() {
+  seat.position.set(0, 0, 0)
+  seat.rotation.set(0, 0, 0)
+  seat.updateMatrix()
+  // three.js leaves the camera where the headset last was, with one eye's lens
+  camera.position.set(0, 0, 0)
+  camera.rotation.set(0, 0, 0)
+  camera.fov = 70
+  camera.zoom = 1
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+}
+
+// If the graphics are lost (a headset does it when memory runs short), nothing can be drawn
+// again without loading afresh. Say so and do it; but not round and round.
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault()
+  renderer.setAnimationLoop(null)
+  msg.textContent = 'The graphics were lost. Loading again…'
+  msg.style.display = 'block'
+  let again = 0
+  try {
+    const before = Number(sessionStorage.getItem('graphicsLost') ?? 0)
+    again = Date.now() - before
+    sessionStorage.setItem('graphicsLost', String(Date.now()))
+  } catch {
+    again = Infinity
+  }
+  if (again > 60000) setTimeout(() => location.reload(), 1500)
+  else msg.textContent = "The graphics were lost twice in a minute. Reload the page to carry on. The sim's own ground needs less memory than Google's."
+})
+// Back from another page (the map, say) the browser may show this one as it was left,
+// with the runway where it used to be: load it afresh.
+addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload()
+})
 
 async function start() {
   const scenery = await Scenery.load(`/scenery/${airfieldId}`, {
@@ -240,7 +303,9 @@ async function start() {
   const groundSelect = document.getElementById('ground') as HTMLSelectElement
   const credit = document.getElementById('credit')!
   let google: GoogleGround | null = null
-  const setGround = (which: 'own' | 'google', announce: boolean) => {
+  // `remember` is false when the change was not the pilot's choice (Google's ground failing to
+  // load): the choice they made stands for next time. It used to be overwritten with "own".
+  const setGround = (which: 'own' | 'google', announce: boolean, remember = true) => {
     if (which === 'google' && !googleKey) which = 'own'
     if (which === 'own' && scenery.photosReleased) {
       // its photos were let go to make room for Google's ground: load the page afresh to get them back
@@ -260,13 +325,14 @@ async function start() {
       const mid: [number, number] = rw ? [(rw.ends[0][0] + rw.ends[1][0]) / 2, (rw.ends[0][1] + rw.ends[1][1]) / 2] : scenery.pack.airfield
       // the pack's latitude and longitude are those of its airfield point, not of its centre
       const field = scenery.pack.airfield
-      google = new GoogleGround(googleKey, scenery.pack.centreLatLon, field, scenery.pack.centreBng[0] + field[0], { e: mid[0], n: mid[1], height: scenery.groundHeight(mid[0], mid[1]) }, Number(params.get('tilesmb')) || undefined, params.has('dissolve') ? params.get('dissolve') !== '0' : undefined)
+      google = new GoogleGround(googleKey, scenery.pack.centreLatLon, field, scenery.pack.centreBng[0] + field[0], { e: mid[0], n: mid[1], height: scenery.groundHeight(mid[0], mid[1]) }, scenery.pack.runways, (e, n) => scenery.groundHeight(e, n), Number(params.get('tilesmb')) || undefined, params.has('dissolve') ? params.get('dissolve') !== '0' : undefined)
       scene.add(google.group)
     } else if (which === 'own' && google) {
       google.dispose()
       google = null
       credit.textContent = scenery.pack.attribution
       tablet?.setCredit(null)
+      creditPlate?.set(null)
     }
     // the sim's own ground stays until Google's has arrived (see the frame loop), so there is never no ground
     if (!google) scenery.group.visible = true
@@ -283,7 +349,7 @@ async function start() {
       setTimeout(() => (msg.style.display = 'none'), 3500)
     }
     try {
-      localStorage.setItem('ground', which)
+      if (remember) localStorage.setItem('ground', which)
     } catch {
       // nothing to remember it in
     }
@@ -361,6 +427,9 @@ async function start() {
   // the moving map on the dash; ?map=0 leaves it off
   const tablet = params.get('map') === '0' ? null : new Tablet(scenery, renderer.capabilities.getMaxAnisotropy())
   if (tablet) trike.mountTablet(tablet.group)
+  // with no map, Google's credit still has to be on show in the headset: a small plate where the map would be
+  const creditPlate = tablet ? null : new CreditPlate()
+  if (creditPlate) trike.mountTablet(creditPlate.group)
   // which radio call is due, for the plaque beside the radio
   const prompter = new RadioPrompter()
   // Ticks as the wheels near the ground on landing: on unless switched off on the page (or ?ticks=0).
@@ -421,6 +490,8 @@ async function start() {
     // nothing remembered
   }
   if (remembered === 'google') setGround('google', false)
+  // from here the Enter VR button goes by the ground (see the top of this file)
+  groundLoading = () => google
   letGo = () => {
     renderer.setAnimationLoop(null)
     google?.dispose()
@@ -447,13 +518,23 @@ async function start() {
   // in) steps through the runway directions and then to none; J (or pressing the right stick
   // in) changes between the circuit and the overhead join. It starts on the circuit for the
   // runway you start on, unless you turned guidance off last time.
-  const circuits = everyday.flatMap((rw) => {
-    const height = (scenery.groundHeight(rw.ends[0][0], rw.ends[0][1]) + scenery.groundHeight(rw.ends[1][0], rw.ends[1][1])) / 2
-    return directions(rw, scenery.pack.patterns).map((plain) => {
-      const d = { ...plain, joinFt: scenery.pack.overheadJoinFt, deadsideMaxM: scenery.pack.deadsideMaxM }
+  //
+  // Heights. The airfield's elevation is taken as the highest point of its runways, from the
+  // sim's own survey: circuit and joining heights are measured from it, and it is where the
+  // altimeter reads nought on QFE. Each direction's line is then drawn from the ground at the
+  // start of its own runway, so the final comes down to the threshold it is for. (Both used
+  // to go by the average of a runway's two ends. At Crosland Moor, which drops 27 m end to
+  // end, that put the final for 07 thirteen metres under its threshold.)
+  const ends = everyday.flatMap((rw) => rw.ends.map((p) => scenery.groundHeight(p[0], p[1])))
+  const elevation = ends.length ? Math.max(...ends) : scenery.groundHeight(scenery.pack.airfield[0], scenery.pack.airfield[1])
+  const elevationFt = Math.round(elevation * 3.28084)
+  const circuits = everyday.flatMap((rw) =>
+    directions(rw, scenery.pack.patterns).map((plain) => {
+      const height = scenery.groundHeight(plain.from[0], plain.from[1])
+      const d = { ...plain, joinFt: scenery.pack.overheadJoinFt, deadsideMaxM: scenery.pack.deadsideMaxM, raiseM: elevation - height }
       return { direction: d, path: circuitPath(d), join: overheadJoinPath(d), height }
-    })
-  })
+    }),
+  )
   const markers = new CircuitMarkers((e, n) => scenery.groundHeight(e, n))
   scene.add(markers.group)
   // The radio call to make at each sign: on unless ?calls=0. ?callsign=G-ABCD flies as another aircraft.
@@ -469,7 +550,7 @@ async function start() {
   trike.dashboard.setRegistration(callsign)
   // the radio on the dash is tuned to this airfield: its own frequency, or SafetyCom where it has none
   trike.dashboard.setFrequency(station.frequency)
-  trike.dashboard.setStation(station.name)
+  trike.dashboard.setStation(station.assumed ? `${station.name} (assumed)` : station.name)
   const withCalls = params.get('calls') !== '0'
   const nearestCircuit = (point: { position: [number, number]; heading: number }) => {
     let best = -1
@@ -513,25 +594,22 @@ async function start() {
   // is for practising the landing itself, twenty in the time one circuit takes. After a
   // crash from one of these you go back onto final, not to the runway.
   let lastStart: 'runway' | 'final' = 'runway'
-  const FINAL_OUT_M = 300
+  /** The speed a practice approach starts at: 60 mph. */
+  const FINAL_IAS = 60 / 2.23694
   const startOnFinal = (afterCrash = false) => {
     const c = circuits[circuit >= 0 ? circuit : nearestCircuit(startPoint)]
     if (!c) return
     const d = c.direction
-    const track = (d.heading * Math.PI) / 180
-    const e = d.from[0] - Math.sin(track) * FINAL_OUT_M
-    const n = d.from[1] - Math.cos(track) * FINAL_OUT_M
-    const ias = 60 / 2.23694
-    // throttle closed at this speed it comes down about 1 in 10.5: aim 90 m into the runway, which leaves a little in hand
-    const slope = 1 / 10.5
+    const from = finalStart(d, c.path, c.height, world.groundHeight)
     reset()
-    model.startInAir(e, n, c.height + (FINAL_OUT_M + 90) * slope, d.heading, ias, -Math.atan(slope), world)
+    model.startInAir(from.e, from.n, from.u, d.heading, FINAL_IAS, -Math.atan(from.slope), world)
     lastStart = 'final'
     if (!afterCrash) {
-      msg.textContent = `On final for runway ${d.number}: ${FINAL_OUT_M} m out, throttle closed`
+      const out = `${Math.round(from.outM / 10) * 10} m out, ${Math.round(((from.u - c.height) * 3.28084) / 10) * 10} ft above the threshold`
+      msg.textContent = `On final for runway ${d.number}: ${out}, throttle closed. ${from.note}`
       msg.style.display = 'block'
-      setTimeout(() => (msg.style.display = 'none'), 3000)
-      tablet?.setNotice(`On final, runway ${d.number}`, [`${FINAL_OUT_M} m out, throttle closed, 60 mph`], '#ffe9a8', 4)
+      setTimeout(() => (msg.style.display = 'none'), 4000)
+      tablet?.setNotice(`On final, runway ${d.number}`, [`${out}`, 'throttle closed, 60 mph', from.note].filter(Boolean), '#ffe9a8', 5)
     }
   }
   const restart = (afterCrash = false) => {
@@ -568,7 +646,7 @@ async function start() {
     const inUse = c ?? circuits[nearestCircuit(startPoint)]
     if (inUse) aimSun(inUse.direction.heading)
     // the cloud sits at the height of the circuit for the runway in use
-    if (inUse) clouds.setLevel(inUse.height + inUse.direction.heightFt / 3.28084)
+    if (inUse) clouds.setLevel(elevation + inUse.direction.heightFt / 3.28084)
     // some airfields' own circuits say the textbook overhead join is not to be offered
     const noJoin = c?.direction.pattern?.overheadJoin === false
     const join = guidanceKind === 'overhead-join' && !noJoin
@@ -579,16 +657,22 @@ async function start() {
     if (c && path) {
       const d = c.direction
       const ft = (n: number) => n.toLocaleString('en-GB')
+      // Heights are above the airfield, as the signs give them and as the altimeter reads on
+      // QFE; what the same height is on QNH follows, to the nearest 10 ft. A circuit nobody
+      // has published, or a join that is only the textbook one, says so: in the headset this
+      // band is the only place it can be read.
+      const qnh = (above: number) => ft(Math.round((elevationFt + above) / 10) * 10)
       const title = join
-        ? `OVERHEAD JOIN ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(overheadFt(d))} ft then ${ft(d.heightFt)} ft`
-        : `CIRCUIT ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(d.heightFt)} ft${d.pattern?.note ? ` · ${d.pattern.note.toUpperCase()}` : ''}`
+        ? `JOIN ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(overheadFt(d))} then ${ft(d.heightFt)} ft · QNH ${qnh(overheadFt(d))}, ${qnh(d.heightFt)}${joinIsTextbook(d) ? ' · TEXTBOOK' : ''}`
+        : `CIRCUIT ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(d.heightFt)} ft${d.assumed ? ' ASSUMED' : ''} · QNH ${qnh(d.heightFt)}${d.pattern?.note ? ` · ${d.pattern.note.toUpperCase()}` : ''}`
       tablet?.setGuidance({ kind: join ? 'overhead-join' : 'circuit', title, path, runwayHeight: c.height })
       // In the headset the page's own message cannot be seen, so the choice is named across
       // the map too, with how to start on that runway if it is not the one you last started on.
       if (announce) {
         const elsewhere = !sameStart(startFor(circuit), startPoint)
         const key = renderer.xr.isPresenting ? 'B or Y' : 'R'
-        tablet?.setNotice(`${join ? 'Overhead join' : 'Circuit'} ${d.number} ${d.hand}-hand`, elsewhere ? [`${key}: start on runway ${d.number}`] : [], '#ffe9a8', 5)
+        const doubt = join ? (joinIsTextbook(d) ? ['The textbook join: none is published for this airfield'] : []) : d.assumed ? ['Assumed: no circuit is published or set for this runway'] : []
+        tablet?.setNotice(`${join ? 'Overhead join' : 'Circuit'} ${d.number} ${d.hand}-hand`, [...doubt, ...(elsewhere ? [`${key}: start on runway ${d.number}`] : [])], '#ffe9a8', 5)
       }
     } else {
       tablet?.setGuidance(null)
@@ -608,6 +692,63 @@ async function start() {
     }
   }
   showCircuit(false)
+
+  // The altimeter: QFE (nought on the airfield, so it reads what the circuit signs say) or
+  // QNH (height above the sea). Chosen on the page, or with Q, and remembered; ?alt=qnh sets
+  // it too. The sim's air is a standard day, so QNH is 1013 and QFE is whatever that makes
+  // the pressure at the airfield's elevation. (It used to read above the sea only, with
+  // 1013 painted in its window: at Oxenhope a sign saying 1,000 ft against a dial at 2,080.)
+  const altSelect = document.getElementById('altimeter') as HTMLSelectElement
+  const qfeHpa = 1013.25 * (1 - 2.25577e-5 * elevation) ** 5.25588
+  let altSetting: 'QFE' | 'QNH' = 'QFE'
+  try {
+    if ((params.get('alt') ?? localStorage.getItem('altimeter') ?? 'qfe').toLowerCase() === 'qnh') altSetting = 'QNH'
+  } catch {
+    if (params.get('alt')?.toLowerCase() === 'qnh') altSetting = 'QNH'
+  }
+  const setAltimeter = (setting: 'QFE' | 'QNH', announce: boolean) => {
+    altSetting = setting
+    const datum = setting === 'QFE' ? elevation : 0
+    trike.dashboard.setAltimeter(setting, datum, setting === 'QFE' ? qfeHpa : 1013)
+    tablet?.setAltimeter(setting, datum, elevation)
+    altSelect.value = setting.toLowerCase()
+    if (announce) {
+      const reads = setting === 'QFE' ? `height above the airfield (elevation ${elevationFt.toLocaleString('en-GB')} ft)` : 'height above the sea'
+      msg.textContent = `Altimeter on ${setting} ${Math.round(setting === 'QFE' ? qfeHpa : 1013)}: it reads ${reads}`
+      msg.style.display = 'block'
+      setTimeout(() => (msg.style.display = 'none'), 4000)
+      tablet?.setNotice(`Altimeter: ${setting} ${Math.round(setting === 'QFE' ? qfeHpa : 1013)}`, [`Reads ${reads}`], '#ffe9a8', 4)
+      try {
+        localStorage.setItem('altimeter', setting.toLowerCase())
+      } catch {
+        // not remembered, but it still applies now
+      }
+    }
+  }
+  setAltimeter(altSetting, false)
+  altSelect.addEventListener('change', () => {
+    setAltimeter(altSelect.value === 'qnh' ? 'QNH' : 'QFE', true)
+    altSelect.blur()
+  })
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyQ' && !e.repeat) setAltimeter(altSetting === 'QFE' ? 'QNH' : 'QFE', true)
+  })
+
+  // What about this airfield is a guess or has not been checked. The page said some of it,
+  // for a few seconds at the start, and the headset said none: there the circuit, the runway
+  // and the frequency all looked equally sure. So it goes across the map at the start and
+  // again on going into the headset.
+  const doubts: string[] = []
+  if (scenery.pack.runways.some((r) => !r.confirmed)) doubts.push('Runway positions: from OpenStreetMap, not checked')
+  const guessed = circuits.filter((c) => c.direction.assumed).map((c) => c.direction.number)
+  if (guessed.length) doubts.push(`Circuit${guessed.length > 1 ? 's' : ''} ${guessed.length === circuits.length ? '' : `for ${guessed.join(', ')} `}assumed: left-hand at 1,000 ft`)
+  if (circuits.some((c) => joinIsTextbook(c.direction) && c.direction.pattern?.overheadJoin !== false)) doubts.push('Overhead join: the textbook one, none published')
+  if (station.assumed) doubts.push(`Radio: nothing recorded, so SafetyCom ${station.frequency}`)
+  const sayDoubts = () => {
+    if (doubts.length) tablet?.setNotice('Not checked here', [...doubts, 'Check the airfield\'s own briefing'].slice(0, 5), '#ffb347', 14)
+  }
+  sayDoubts()
+  renderer.xr.addEventListener('sessionstart', sayDoubts)
   // The weights on board: changing one changes the weight it flies at there and then, and the fuel gauge.
   const loaded = document.getElementById('loaded')!
   const loadBoxes = (['emptyKg', 'pilotKg', 'fuelL'] as const).map((key) => ({ key, box: document.getElementById(key) as HTMLInputElement }))
@@ -670,21 +811,50 @@ async function start() {
     msg.style.display = 'block'
     setTimeout(() => (msg.style.display = 'none'), 2500)
   })
-  Object.assign(window, { sim: { model, input, scenery, world, rig, camera, renderer, reset, objects, google: () => google } })
+  Object.assign(window, { sim: { model, input, scenery, world, rig, camera, renderer, reset, objects, landscape, features, google: () => google } })
 
   // P freezes the flight, to look around or to compare the view with a photo
   let paused = false
+  // The flight also stops while the headset is not being flown from: with its own menu up
+  // (the controllers then belong to the menu), or after leaving VR. It used to fly on by
+  // itself, and you came back to a wreck. It carries on when the menu is closed, or on
+  // going back in; out of the headset, P carries on too.
+  let away = false
   addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyP') return
-    paused = !paused
+    if (e.code !== 'KeyP' || e.repeat) return
+    paused = away ? false : !paused
+    away = false
     msg.textContent = 'Paused. P to carry on.'
     msg.style.display = paused ? 'block' : 'none'
   })
+  // The headset's own recentre (holding its menu button) moves where it measures from, and
+  // the pilot was left sitting off to one side of the seat. Put them back in it.
+  let reseat = false
+  renderer.xr.addEventListener('sessionstart', () => {
+    away = false
+    msg.style.display = paused ? 'block' : 'none'
+    const session = renderer.xr.getSession()
+    renderer.xr.getReferenceSpace()?.addEventListener('reset', () => (reseat = true))
+    session?.addEventListener('visibilitychange', () => {
+      away = session.visibilityState !== 'visible'
+      if (away) tablet?.setNotice('Paused', ['while the headset menu is up'], '#ffe9a8', 3)
+    })
+  })
+  renderer.xr.addEventListener('sessionend', () => {
+    backToPage()
+    away = true
+    msg.textContent = 'Out of the headset: paused. Enter VR again to carry on, or press P.'
+    msg.style.display = 'block'
+  })
   Object.assign((window as unknown as { sim: object }).sim, { trike, tablet, shadow, clouds, scene, pause: (on: boolean) => (paused = on) })
 
+  // the longest step the flight is moved on by; each frame is moved on by exactly its own length (see sim/pace.ts)
   const STEP = 1 / 120
   let last = performance.now()
-  let carry = 0
+  // How much of the wing's tilt the cockpit takes: half on its wheels, all of it in the air.
+  // Eased between the two. It used to change in one frame as the wheels left the ground or
+  // met it, so in a crosswind the whole cockpit jumped several degrees at lift-off and touchdown.
+  let leanShare = 0.5
   let crashedFor = 0
   let sincePrompt = 1
   const landing: { seen: Touchdown | null; first: Touchdown | null; worst: Touchdown | null; bounces: number; rose: number; at: number; crash: string; hide: number } = {
@@ -697,16 +867,68 @@ async function start() {
     crash: '',
     hide: 0,
   }
+  // After a landing on a runway the roll-out is followed: how far it took to stop and how
+  // much runway was left, or that it ran off the end or the side. Nothing used to be said of
+  // either, so a landing that would have gone through the far hedge was simply "good".
+  let rolling: { spot: Spot; report: LandingReport; colour: string; from: number } | null = null
   let frames = 0
   let fps = 0
   let fpsClock = 0
 
-  renderer.setAnimationLoop(() => {
-    const now = performance.now()
-    const dt = Math.min((now - last) / 1000, 0.1)
+  // A screenshot, to show what is wrong: what the pilot is looking at, kept on the machine
+  // the sim is served from with a note of where it was taken (see screenshot.ts).
+  const shots = new Screenshots()
+  const takeShot = async () => {
+    const say = (text: string, seconds: number) => {
+      msg.textContent = text
+      msg.style.display = 'block'
+      setTimeout(() => (msg.style.display = 'none'), seconds * 1000)
+      tablet?.setNotice(text, [], '#ffe9a8', seconds)
+    }
+    try {
+      // Where the aircraft is, noted now: the picture takes a while to be made ready (five
+      // seconds in the headset, by which time a landing aircraft is 140 m further on).
+      const ground = world.groundHeight(model.e, model.n)
+      const [ce, cn] = scenery.pack.centreBng
+      const where = {
+        airfield: scenery.pack.id,
+        ground: google ? ('google' as const) : ('own' as const),
+        view: renderer.xr.isPresenting ? ('headset' as const) : ('page' as const),
+        at: [model.e, model.n, model.u] as [number, number, number],
+        bng: [ce + model.e, cn + model.n] as [number, number],
+        aglFt: (model.u - ground) / 0.3048,
+        headingDeg: (((model.heading * 180) / Math.PI) % 360 + 360) % 360,
+        fps,
+        options: location.search,
+        status: google ? `Google 3D ground: ${google.status}` : `${((scenery.triangles + (landscape?.triangles ?? 0)) / 1000).toFixed(0)}k triangles (${quality})`,
+      }
+      const taken = await shots.take(renderer, scene, camera)
+      if (!taken) return
+      const kept = await keepShot(taken.picture, {
+        ...where,
+        eye: [taken.eye.x, -taken.eye.z, taken.eye.y],
+        lookDeg: ((Math.atan2(taken.look.x, -taken.look.z) * 180) / Math.PI + 360) % 360,
+        lookUpDeg: (Math.asin(Math.max(-1, Math.min(1, taken.look.y))) * 180) / Math.PI,
+      })
+      say(`Screenshot ${kept} kept`, 2.5)
+    } catch (err) {
+      say(`Screenshot not kept: ${err instanceof Error ? err.message : err}`, 5)
+    }
+  }
+
+  renderer.setAnimationLoop((stamp?: number) => {
+    // The time the browser gives for the frame, where it gives one: in the headset that is
+    // steady from frame to frame, where the clock read part-way through a frame is not.
+    const now = typeof stamp === 'number' && stamp > 0 ? stamp : performance.now()
+    const dt = Math.min(Math.max(0, (now - last) / 1000), 0.1)
     last = now
 
+    const still = paused || away
     input.update(dt)
+    if (reseat) {
+      recentre()
+      reseat = false
+    }
     if (input.recentreRequested) {
       recentre()
       input.captureNeutral()
@@ -735,11 +957,8 @@ async function start() {
       input.finalRequested = false
     }
 
-    carry += paused ? 0 : dt
-    while (carry >= STEP) {
-      model.step(STEP, input.out, world)
-      carry -= STEP
-    }
+    const pace = paces(still ? 0 : dt, STEP)
+    for (let k = 0; k < pace.count; k++) model.step(pace.each, input.out, world)
 
     // How did that landing go? Judged as the wheels meet the ground. If they meet it again
     // within a few seconds it is the same landing, and the worst arrival of the lot is the one
@@ -755,11 +974,14 @@ async function start() {
       if (!again || !landing.first) landing.first = touched
       landing.worst = again && landing.worst && landing.worst.sinkMs > touched.sinkMs ? landing.worst : touched
       landing.at = now / 1000
-      const report = gradeLanding(landing.worst, aircraft, spotOn(landing.first, scenery.pack.runways), landing.bounces)
+      const spot = spotOn(landing.first, scenery.pack.runways)
+      const report = gradeLanding(landing.worst, aircraft, spot, landing.bounces)
       if (model.crashed) {
         landing.crash = `${report.lines[0]}`
+        rolling = null
       } else {
         const colour: Record<Grade, string> = { gentle: '#86ff5c', good: '#86ff5c', firm: '#ffffff', heavy: '#ffb347', damaging: '#ff5a4f', crash: '#ff5a4f' }
+        rolling = spot && spot.alongM >= 0 ? { spot, report, colour: colour[report.grade], from: rolling && again ? rolling.from : spot.alongM } : null
         tablet?.setNotice(report.title, [...report.lines, ...report.remarks.map((r) => `· ${r}`)], colour[report.grade], 14)
         msg.textContent = [report.title, ...report.lines, ...report.remarks].join('. ')
         msg.style.display = 'block'
@@ -768,16 +990,52 @@ async function start() {
       }
     }
 
+    if (rolling && (model.crashed || !model.touchdown)) rolling = null
+    // put back on the runway or onto final: the last landing is over, and the next touchdown
+    // is not a bounce of it (within six seconds of a crash it used to be counted as one, and
+    // was reported with the crash's figures)
+    if (!model.touchdown && landing.seen) {
+      landing.seen = landing.first = landing.worst = null
+      landing.bounces = 0
+    }
+    if (rolling && model.onGround) {
+      const where = rollOut(rolling.spot, model.e, model.n)
+      const { spot, report } = rolling
+      const mph = Math.round(model.v * 2.23694)
+      if (where.off && mph >= 10) {
+        // still going at more than a fast walk as it left the runway
+        const title = where.off === 'end' ? `Ran off the end of runway ${spot.number}` : `Ran off the side of runway ${spot.number}`
+        const lines = [`still doing ${mph} mph`, `touched down ${Math.round(rolling.from)} m in, of ${Math.round(spot.lengthM)} m`, report.title]
+        tablet?.setNotice(title, lines, '#ff5a4f', 12)
+        msg.textContent = `${title}, ${lines.join('. ')}`
+        msg.style.display = 'block'
+        clearTimeout(landing.hide)
+        landing.hide = window.setTimeout(() => (msg.style.display = 'none'), 12000)
+        rolling = null
+      } else if (model.v < 1) {
+        const stopped = `stopped in ${Math.round(where.alongM - rolling.from)} m, with ${Math.round(where.leftM)} m of the runway left`
+        tablet?.setNotice(report.title, [...report.lines, stopped, ...report.remarks.map((r) => `· ${r}`)], rolling.colour, 12)
+        msg.textContent = [report.title, ...report.lines, stopped, ...report.remarks].join('. ')
+        msg.style.display = 'block'
+        clearTimeout(landing.hide)
+        landing.hide = window.setTimeout(() => (msg.style.display = 'none'), 12000)
+        rolling = null
+      } else if (where.off) {
+        rolling = null
+      }
+    }
+
     // with Google's ground showing, near the surface the view rides on it; see GoogleGround.rideHeight
     const under = world.groundHeight(model.e, model.n)
     const ride = google ? google.rideHeight(model.e, model.n, under, model.u - under, dt) : 0
     rig.position.set(model.e, model.u + aircraft.eyeHeightM + ride, -model.n)
     // On its wheels the trike only leans a little as the wind lifts the wing; in the air it banks with it.
-    rig.rotation.set(model.pitch, -model.nose, -model.bank * (model.onGround ? 0.5 : 1))
+    leanShare += ((model.onGround ? 0.5 : 1) - leanShare) * Math.min(1, dt / LEAN_EASE_S)
+    rig.rotation.set(model.pitch, -model.nose, -model.bank * leanShare)
     sky.position.copy(rig.position)
     // The cloud drifts with the wind. In it, everything further than a few tens of metres is
     // lost in white: the fog closes in and the sky goes the colour of the cloud.
-    clouds.update(paused ? 0 : dt, world.wind, rig.position)
+    clouds.update(still ? 0 : dt, world.wind, rig.position)
     const fog = scene.fog as THREE.Fog
     fog.near = clearFog.near * (3 / clearFog.near) ** clouds.veil
     fog.far = clearFog.far * (90 / clearFog.far) ** clouds.veil
@@ -803,16 +1061,16 @@ async function start() {
     }
     if (input.zoomRequested) tablet?.zoomBy(input.zoomRequested)
     input.zoomRequested = 0
-    tablet?.update(paused ? 0 : dt, model)
-    if (!paused) heightCue.update(dt, model.u - world.groundHeight(model.e, model.n), model.onGround)
+    tablet?.update(still ? 0 : dt, model)
+    if (!still) heightCue.update(dt, model.u - world.groundHeight(model.e, model.n), model.onGround)
     // the call that is due is looked at five times a second, which is plenty
-    sincePrompt += paused ? 0 : dt
+    sincePrompt += still ? 0 : dt
     if (sincePrompt >= 0.2) {
       trike.dashboard.setPrompt(prompter.update(sincePrompt, model))
       sincePrompt = 0
     }
     objects.update(now / 1000, world.wind)
-    features?.update(paused ? 0 : dt, world.wind, rig.position)
+    features?.update(still ? 0 : dt, world.wind, rig.position)
     if (google) {
       google.update(dt, camera, renderer, rig.position)
       const ground3d = google
@@ -821,16 +1079,18 @@ async function start() {
       if (isHeadset && ground3d.ready && tablet) scenery.releasePhotos()
       if (ground3d.matched) {
         const surface = (e: number, n: number) => ground3d.surfaceAt(e, n)
-        landscape?.matchGoogle(dt, model.e, model.n, surface, world.groundHeight)
-        features?.standOn(surface, dt)
-        objects.standOn(surface, model.e, model.n)
+        for (const c of ground3d.takeChanges()) landscape?.groundChanged(c.e0, c.e1, c.n0, c.n1)
+        landscape?.matchGoogle(dt, model.e, model.n, surface)
+        features?.standOn(surface, dt, model.e, model.n)
+        objects.standOn(surface, model.e, model.n, dt)
       }
       if (google.failed) {
         const why = google.failed
-        setGround('own', false)
+        setGround('own', false, false)
         msg.textContent = `Google 3D ground could not be loaded (${why}). Back to the sim's own scenery.`
         msg.style.display = 'block'
         setTimeout(() => (msg.style.display = 'none'), 8000)
+        tablet?.setNotice('Google 3D ground could not be loaded', ["On the sim's own scenery", why.slice(0, 60)], '#ffb347', 10)
       }
     }
 
@@ -858,13 +1118,19 @@ async function start() {
         // in the headset the map is the only place to read how the tiles are doing
         const [held, allowed] = google.memory
         const line = `3D ground: ${google.credit}`
-        const onMap = `${google.memoryFull ? 'TILE MEMORY FULL · ' : ''}${held}/${allowed} MB · ${line}`
+        const missing = google.notLoaded
+        const onMap = googleCredit(google.credit, `${google.memoryFull ? 'TILE MEMORY FULL · ' : ''}${missing ? `${missing} TILES DID NOT LOAD, TRYING AGAIN · ` : ''}${held}/${allowed} MB`)
         if (credit.textContent !== line) credit.textContent = line
         tablet?.setCredit(onMap)
+        creditPlate?.set(onMap)
       }
     }
 
     renderer.render(scene, camera)
+    if (input.shotRequested) {
+      input.shotRequested = false
+      void takeShot()
+    }
   })
 }
 

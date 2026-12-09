@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { legName, nearestOnPath, type CircuitPoint } from './circuit'
+import { drawCredit, type Credit } from './credit'
+import { legName, LegTracker, type CircuitPoint } from './circuit'
 import { ON_LINE } from './radioPrompt'
 import type { Scenery } from './scenery'
 import type { FlightModel } from './sim/flightModel'
@@ -38,6 +39,8 @@ const GREEN = '#86ff5c'
 const VIOLET = '#c0a2ff'
 const AMBER = '#ffb347'
 const TRAIL = 'rgba(80, 220, 255, 0.9)'
+/** Places not to fly over. */
+const AVOID = 'rgba(235, 60, 40, 0.4)'
 
 /** The guidance drawn in the sky, as the map needs it. */
 export interface Guidance {
@@ -106,7 +109,7 @@ export class Tablet {
    * photo may have to be unpacked again: the whole view stuttered each time the map redrew.
    */
   private readonly base: { size: number; image: HTMLCanvasElement }[] = []
-  private credit: string | null = null
+  private credit: Credit | null = null
   private notice: { title: string; lines: string[]; colour: string; left: number } | null = null
 
   constructor(
@@ -206,19 +209,39 @@ export class Tablet {
   /** The guidance to draw on the map and name in the band, or none. */
   setGuidance(guidance: Guidance | null) {
     this.guidance = guidance
+    this.legs.reset()
     this.since = REDRAW_S
     this.sheetStale = true
   }
 
   /** Put a notice across the map for a while, such as how the last landing went. */
   setNotice(title: string, lines: string[], colour: string, seconds: number) {
-    this.notice = { title, lines: lines.slice(0, 5), colour, left: seconds }
+    const shown = lines.slice(0, 6)
+    const was = this.notice
+    this.notice = { title, lines: shown, colour, left: seconds }
+    // The same notice again only stays up longer: nothing to redraw. (After a crash it is put
+    // up every frame until the restart, and the whole map was redrawn every frame for three seconds.)
+    if (was && was.title === title && was.colour === colour && was.lines.join('\n') === shown.join('\n')) return
     this.since = REDRAW_S
   }
 
-  /** A line of credit to keep on the screen, for example for Google's 3D ground; or none. */
-  setCredit(line: string | null) {
-    this.credit = line
+  /**
+   * What the altimeter is set to, so that the map's figure agrees with the dial: on QFE the
+   * height above the airfield (`datumM` is its elevation), on QNH the height above the sea.
+   */
+  setAltimeter(setting: 'QFE' | 'QNH', datumM: number, elevationM: number) {
+    this.altimeter = { setting, datumM, elevationFt: Math.round(elevationM * FT) }
+    this.since = REDRAW_S
+  }
+
+  /** Which leg of the guidance is being flown, for the tab in the band. */
+  private readonly legs = new LegTracker()
+
+  private altimeter: { setting: 'QFE' | 'QNH'; datumM: number; elevationFt: number | null } = { setting: 'QNH', datumM: 0, elevationFt: null }
+
+  /** A credit to keep on the screen, for Google's 3D ground; or none. See credit.ts. */
+  setCredit(credit: Credit | null) {
+    this.credit = credit
   }
 
   /** Show more ground (+1) or less (-1). */
@@ -230,6 +253,7 @@ export class Tablet {
 
   /** Back on the runway: forget where the last flight went. */
   reset() {
+    this.legs.reset()
     this.trail = []
     this.last = null
     this.groundSpeed = 0
@@ -349,6 +373,23 @@ export class Tablet {
     c.fillRect(0, 0, SHEET, SHEET)
 
     c.lineJoin = 'round'
+    // places the airfield asks pilots not to fly over: red patches, as on its own noise map
+    c.lineCap = 'round'
+    c.fillStyle = c.strokeStyle = AVOID
+    for (const area of pack.avoidAreas ?? []) {
+      const pts = area.points.map((p) => at(p[0], p[1]))
+      const r = Math.max(3, area.radiusM * scale)
+      c.beginPath()
+      if (pts.length === 1) {
+        c.arc(pts[0][0], pts[0][1], r, 0, Math.PI * 2)
+        c.fill()
+      } else {
+        c.lineWidth = 2 * r
+        c.moveTo(...pts[0])
+        for (const p of pts.slice(1)) c.lineTo(...p)
+        c.stroke()
+      }
+    }
     // runways: a pale strip with a dark edge
     c.lineCap = 'butt'
     for (const rw of pack.runways) {
@@ -569,7 +610,9 @@ export class Tablet {
     c.fillStyle = 'rgba(10, 16, 20, 0.78)'
     c.fillRect(0, 0, W, 48)
     this.text(`HDG ${pad3((model.nose * 180) / Math.PI)}°`, W / 2, 25, 30, '#ffffff', 'center')
-    this.text(pack.name, 14, 25, 22, '#cfd8dd', 'left')
+    // the airfield and its elevation, which is what QFE and QNH differ by
+    const elevation = this.altimeter.elevationFt
+    this.text(elevation === null ? pack.name : `${pack.name} · ${elevation.toLocaleString('en-GB')} ft`, 14, 25, 22, '#cfd8dd', 'left', W / 2 - 110)
     this.text(`${across >= 1000 ? `${across / 1000} km` : `${across} m`} across`, W - 14, 25, 22, '#cfd8dd', 'right')
 
     // the band under it: which guidance is in the sky, and where you are on it
@@ -582,17 +625,18 @@ export class Tablet {
       this.text('GUIDANCE OFF', 14, 68, 21, '#8a979e', 'left')
     } else {
       const colour = g.kind === 'overhead-join' ? VIOLET : '#ffffff'
-      this.text(g.title, 14, 68, 21, colour, 'left')
-      const near = model.onGround ? null : nearestOnPath(g.path, model.e, model.n, model.u - g.runwayHeight)
-      if (near && near.distance < ON_LINE) {
-        // on the line: name the leg, on a bright tab
-        const name = legName(near.point.leg)
+      // squeezed, if it is a long one, to leave room for the leg's name on the right
+      this.text(g.title, 14, 68, 21, colour, 'left', W - 240)
+      const leg = this.legs.update(g.path, { e: model.e, n: model.n, aal: model.u - g.runwayHeight, onGround: model.onGround }, ON_LINE)
+      if (leg) {
+        // on the line and going its way: name the leg, on a bright tab
+        const name = legName(leg)
         c.font = '700 21px system-ui, sans-serif'
         const w = c.measureText(name).width + 22
-        c.fillStyle = near.point.leg === 'overhead' ? VIOLET : near.point.leg === 'deadside' ? AMBER : '#ffffff'
+        c.fillStyle = leg === 'overhead' ? VIOLET : leg === 'deadside' ? AMBER : '#ffffff'
         c.fillRect(W - 10 - w, 53, w, 29)
         this.text(name, W - 21, 68, 21, '#0a1014', 'right')
-      } else if (near && g.kind === 'overhead-join') {
+      } else if (!model.onGround && g.kind === 'overhead-join') {
         // on the way in: how far to the circle over the airfield
         const circle = g.path.filter((p) => p.leg === 'overhead')
         const run = Math.min(...circle.map((p) => Math.hypot(p.e - model.e, p.n - model.n)))
@@ -616,17 +660,8 @@ export class Tablet {
       lines.forEach((line, i) => c.fillText(line, 48, 166 + i * 30, W - 96))
     }
 
-    // a credit that has to stay on show, small, just above the figures
-    if (this.credit) {
-      c.font = '600 13px system-ui, sans-serif'
-      const w = Math.min(W - 16, c.measureText(this.credit).width + 12)
-      c.fillStyle = 'rgba(10, 16, 20, 0.6)'
-      c.fillRect(8, H - STRIP - 24, w, 20)
-      c.fillStyle = '#e6ecef'
-      c.textAlign = 'left'
-      c.textBaseline = 'middle'
-      c.fillText(this.credit, 14, H - STRIP - 14, W - 28)
-    }
+    // a credit that has to stay on show, just above the figures, in letters that can be read from the seat
+    if (this.credit) drawCredit(c, this.credit, 8, H - STRIP - 6, W - 16)
 
     // bottom strip: the figures
     c.fillStyle = 'rgba(10, 16, 20, 0.82)'
@@ -635,7 +670,9 @@ export class Tablet {
     const cells: [string, string][] = [
       ['GROUND', `${Math.round(this.groundSpeed * MPH)} mph`],
       // close to the ground it is the wheels' height that matters, to the foot
-      wheels < 50 && !model.onGround ? ['WHEELS', `${Math.round(wheels)} ft up`] : ['ALTITUDE', `${Math.round((model.u * FT) / 10) * 10} ft`],
+      wheels < 50 && !model.onGround
+        ? ['WHEELS', `${Math.round(wheels)} ft up`]
+        : [this.altimeter.setting === 'QFE' ? 'HEIGHT (QFE)' : 'ALTITUDE (QNH)', `${(Math.round(((model.u - this.altimeter.datumM) * FT) / 10) * 10).toLocaleString('en-GB')} ft`],
       ['TRACK', this.groundSpeed > 3 ? `${pad3((this.track * 180) / Math.PI)}°` : '---'],
       ['TO ' + pack.name.toUpperCase(), `${(homeDist / NM).toFixed(1)} nm  ${pad3(homeBearing)}°`],
     ]
@@ -664,12 +701,12 @@ export class Tablet {
     this.text(s, left + 5, y, size, '#ffffff', 'left')
   }
 
-  private text(s: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign) {
+  private text(s: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign, maxWidth?: number) {
     const c = this.pen
     c.font = `600 ${size}px system-ui, sans-serif`
     c.fillStyle = colour
     c.textAlign = align
     c.textBaseline = 'middle'
-    c.fillText(s, x, y)
+    c.fillText(s, x, y, maxWidth)
   }
 }

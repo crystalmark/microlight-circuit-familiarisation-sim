@@ -1,0 +1,112 @@
+{
+  "id": "perth",
+  "name": "Perth (Scone)",
+  "lat": 56.44111,
+  "lon": -3.37389,
+  "runways": [
+    {
+      "name": "03/21",
+      "widthM": 27,
+      "surface": "hard",
+      "confirmed": false,
+      "endsBng": [
+        [
+          315180.9,
+          728136.0
+        ],
+        [
+          315600.7,
+          728878.1
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "03": "left",
+          "21": "right"
+        }
+      }
+    },
+    {
+      "name": "15/33",
+      "widthM": 36,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          315579.2,
+          728638.7
+        ],
+        [
+          315885.6,
+          728096.3
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "15": "left",
+          "33": "right"
+        }
+      }
+    },
+    {
+      "name": "09/27",
+      "widthM": 22,
+      "surface": "hard",
+      "confirmed": false,
+      "endsBng": [
+        [
+          315193.8,
+          728118.2
+        ],
+        [
+          315801.8,
+          728123.4
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "09": "left",
+          "27": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      315590.9,
+      728860.7
+    ],
+    "heading": 209
+  },
+  "windsocks": [
+    {
+      "bng": [
+        315775.5,
+        728723.6
+      ],
+      "heightM": 6
+    },
+    {
+      "bng": [
+        315522.1,
+        728188.6
+      ],
+      "heightM": 6
+    }
+  ],
+  "barriers": [],
+  "elevationFt": 395,
+  "overheadJoinFt": 2000,
+  "radio": {
+    "station": "Perth Radio",
+    "frequency": "121.080"
+  },
+  "runwaySource": "UK AIP AD 2 EGPT and its aerodrome chart (aero info 22 Jul 2025), and the owner's SkyDemon plate (3 Dec 2026): 03/21 asphalt 853 x 27 m, 09/27 asphalt 609 x 22 m, 15/33 grass 622 x 36 m. The runways are OpenStreetMap's, which agree with the AIP's threshold positions within a metre or two. The 09 threshold is displaced: landing distance on 09 and take-off run on 27 are 466 m (the sim does not mark it).",
+  "proceduresSource": "UK AIP AD 2 EGPT (26 Nov 2026) and Perth Airport's pilot briefing for visiting pilots (version 2.0, 8 March 2023, perthairport.co.uk), read on 3 Dec 2026: circuits at 1,000 ft above the airfield (1,400 ft on QNH); 03, 09 and 15 left-hand, 21, 27 and 33 right-hand; the preferred join is the standard overhead join (taken as 2,000 ft above the airfield). Radio is required; permission is asked for online before going. Any pilot may choose any runway. Slow traffic in the circuit (flexwings, gyroplanes, microlights) mixes with twins. Dundee's instrument traffic turns over the zone at about 1,800 ft above the airfield. From the hold for 21 you may not see aircraft taking off on 21, the runway having a slight rise: say what you are doing before entering. Taking off on 27, expect downdraughts and turbulence near the line of trees across the centre line 910 m from the start; landing on 03 with a north-westerly, turbulence from the trees on short final. Hills to the north-east rise to 918 ft within 2 nm. A footpath passes about 20 m north-east of the 21 end; farm vehicles may cross runways. No noise-sensitive areas are published.",
+  "windsocksSource": "The two windsocks drawn on the owner's SkyDemon plate (3 Dec 2026), placed by fitting the plate's drawing to the four runway thresholds; good to about 20 m. Heights assumed.",
+  "avoid": "No noise-sensitive areas are published (the AIP says noise abatement is not applicable). Scone and New Scone lie to the south-west. Dundee's instrument approach passes overhead at about 1,800 ft above the airfield.",
+  "radioSource": "UK AIP and the airport's briefing: Perth Radio, 121.080, air/ground, 0900 to 1700 local."
+}

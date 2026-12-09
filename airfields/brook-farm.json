@@ -1,0 +1,75 @@
+{
+  "id": "brook-farm",
+  "name": "Brook Farm (Pilling)",
+  "lat": 53.89743,
+  "lon": -2.90284,
+  "runways": [
+    {
+      "name": "09/27",
+      "widthM": 10,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          340569.0,
+          444927.0
+        ],
+        [
+          340968.1,
+          444953.9
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "09": "left",
+          "27": "right"
+        }
+      }
+    },
+    {
+      "name": "07/25",
+      "widthM": 7,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          340596.2,
+          444927.0
+        ],
+        [
+          340968.3,
+          445054.5
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "07": "left",
+          "25": "right"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      340948.1,
+      444952.5
+    ],
+    "heading": 266
+  },
+  "windsocks": [
+    {
+      "bng": [
+        340869.7,
+        445066.3
+      ],
+      "heightM": 5
+    }
+  ],
+  "barriers": [],
+  "elevationFt": 30,
+  "proceduresSource": "Found by web research on 3 Dec 2026; very little is published. This is Brook Farm at Pilling, a microlight strip in use since about 2000 (Airfields of Britain Conservation Trust; OurAirports gives 20 ft). Two grass runways joined at the west end: UK Airfield Guide gives 09/27 as 435 m and 07/25 as 420 m from 2018 imagery; the sim's are OpenStreetMap's, 436 m and 393 m, not checked on the ground. UK Airfield Guide describes it as unhindered by obstructions at both ends. Web research found no circuits, joining rule, radio frequency, permission arrangement or noise guidance; the circuits now come from the owner's SkyDemon plate (see plateSource). The radio is still the default SafetyCom, 135.480, which is not the airfield's own. It is a private strip: ask before going. OpenStreetMap shows a minor power line running east-west about 370 to 590 m north of the strips and another ending about 400 m south-east of the east end of 09/27. The Cockerham parachute drop zone is about 4.8 nm to the north-north-east, and Rossall Field (Tarn Farm), another microlight airfield, about 3 nm north-east.",
+  "avoid": "Nothing is published. Pilling village is to the north-west. Keep clear of the Cockerham parachute drop zone, about 4.8 nm north-north-east.",
+  "plateSource": "The owner's SkyDemon plate for Brook Farm (3 Dec 2026): 09/27 grass 400 x 10 m, 07/25 grass 350 x 7 m; 30 ft; circuits at 1,000 ft above the airfield, 09 and 07 left-hand, 27 and 25 right-hand, so every circuit is north of the strips. It gives no radio frequency and no joining rule. 09/27 is OpenStreetMap's strip cut back at its east end to the published 400 m, where the plate's drawing also ends it. 07/25 is left as OpenStreetMap has it, 393 m, which is where the plate draws it; the plate's table says 350 m, so the usable part may be shorter. The windsock, north of the strips towards the east end, is placed from the plate's drawing and should be good to about 15 m; its height is assumed."
+}

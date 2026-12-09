@@ -1,7 +1,7 @@
 // Checks on the circuit's shape and heights. Run: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { circuitPath, describeCircuit, describeJoin, directions, finalGradient, nearestOnPath, overheadJoinPath, type Pattern } from '../src/circuit.ts'
+import { circuitPath, describeCircuit, describeJoin, directions, finalGradient, finalStart, joinIsTextbook, LegTracker, nearestOnPath, overheadJoinPath, type Leg, type Pattern } from '../src/circuit.ts'
 
 const FT = 0.3048
 // a 500 m runway lying east-west, west end first
@@ -221,4 +221,82 @@ test('a grass runway beside a hard one keeps its own name: 01G/19G', async () =>
   assert.equal(north.hand, 'left')
   assert.equal(south.hand, 'right')
   assert.equal(north.assumed, false)
+})
+
+test('on a sloping airfield the circuit is level above the airfield and the final comes down to its own threshold', () => {
+  // the airfield's elevation is 13 m above the start of this runway (its low end)
+  const [east] = directions(runway)
+  const flat = circuitPath(east)
+  const low = circuitPath({ ...east, raiseM: 13 })
+  const top = (path: typeof flat) => Math.max(...path.map((p) => p.aal))
+  assert.ok(Math.abs(top(flat) - 1000 * FT) < 1e-6)
+  assert.ok(Math.abs(top(low) - (1000 * FT + 13)) < 1e-6, 'the level legs are 1,000 ft above the airfield, so 13 m more above the low end')
+  assert.equal(low[low.length - 1].aal, 0, 'and the final still ends on the ground at the start of the runway')
+  const join = overheadJoinPath({ ...east, raiseM: 13 })
+  assert.ok(Math.abs(Math.max(...join.map((p) => p.aal)) - (2000 * FT + 13)) < 1e-6)
+  assert.equal(joinIsTextbook(east), true)
+  assert.equal(joinIsTextbook({ ...east, joinFt: 1500 }), false)
+  assert.match(describeJoin(east), /textbook join/)
+})
+
+test('a practice approach starts on the glide to a point 90 m in, worked from the ground there', () => {
+  const [east] = directions(runway)
+  const path = circuitPath(east)
+  const level = finalStart(east, path, 100, () => 100)
+  assert.deepEqual([level.e, level.n, level.outM, level.note], [-300, 0, 300, ''])
+  assert.ok(Math.abs(level.u - (100 + 390 / 10.5)) < 1e-6)
+  // a runway that falls away at 5%: the aiming point is 4.5 m below the threshold, and the start goes by it
+  const falling = (e: number) => 100 - Math.max(0, e) * 0.05
+  const down = finalStart(east, path, 100, falling)
+  assert.ok(down.u < level.u - 2, 'lower than for a level runway: it is aimed at lower ground')
+  assert.ok(down.u - 300 / 10.5 >= 100 + 6 - 1e-6, 'and still clears the threshold')
+  // a bank 20 m high, 150 m before the runway: the start is raised to clear it, and says so
+  const bank = (e: number) => (Math.abs(e + 150) < 20 ? 120 : 100)
+  const over = finalStart(east, path, 100, bank)
+  const lineAtBank = over.u - 150 / 10.5
+  console.log(`  a 20 m bank 150 m out: ${over.note}; the line passes ${(lineAtBank - 120).toFixed(1)} m over it`)
+  assert.ok(lineAtBank - 120 >= 5.9)
+  assert.match(over.note, /higher, to clear the ground/)
+})
+
+test("where the airfield's own final is short, the practice approach starts where its final turn ends", () => {
+  const main = { name: '11/29', ends: [[-252.1, 52.2], [109.1, -15.1]] as [[number, number], [number, number]] }
+  const round: [number, number][] = [[-448, 90], [-505, -425], [654, -668], [728, -130]]
+  const patterns: Pattern[] = [{ runway: '11', hand: 'right', heightFt: 500, finalTurnMinFt: 200, corners: [...round].reverse() }]
+  const d11 = directions(main, patterns)[0]
+  const from = finalStart(d11, circuitPath(d11), 37, () => 37)
+  console.log(`  East Fortune 11: ${from.outM.toFixed(0)} m out at ${((from.u - 37) / FT).toFixed(0)} ft, 1 in ${(1 / from.slope).toFixed(1)}. ${from.note}`)
+  assert.ok(from.outM > 120 && from.outM < 260)
+  // the turn itself is made not below 200 ft; lined up at the end of it, a little of that has gone
+  assert.ok((from.u - 37) / FT > 150 && (from.u - 37) / FT <= 200)
+  assert.match(from.note, /airfield's own final.*steeper than it glides/)
+})
+
+test('which leg is being flown goes by the way the aircraft is going, not only by what is near', () => {
+  const [east] = directions(runway)
+  const join = overheadJoinPath(east)
+  // taking off along the runway and climbing straight out, with the overhead join showing
+  const tracker = new LegTracker()
+  const seen = new Set<Leg | null>()
+  seen.add(tracker.update(join, { e: 0, n: 0, aal: 0, onGround: true }, 350))
+  for (let e = 5; e <= 1500; e += 5) seen.add(tracker.update(join, { e, n: 0, aal: Math.max(0, (e - 120) * 0.12), onGround: e < 120 }, 350))
+  assert.deepEqual([...seen], [null], 'neither "final" at lift-off nor "crosswind join" on the climb-out')
+  // flying the join itself, every leg is named in turn
+  tracker.reset()
+  const order: Leg[] = []
+  for (const p of join) {
+    const leg = tracker.update(join, { e: p.e, n: p.n, aal: p.aal, onGround: false }, 350)
+    if (leg && leg !== order[order.length - 1]) order.push(leg)
+  }
+  assert.deepEqual(order, ['overhead', 'deadside', 'join', 'downwind', 'base', 'final'])
+  // and a circuit from take-off: the climb-out, then round to final
+  const circuit = circuitPath(east)
+  tracker.reset()
+  tracker.update(circuit, { e: 0, n: 0, aal: 0, onGround: true }, 350)
+  const round: Leg[] = []
+  for (const p of circuit) {
+    const leg = tracker.update(circuit, { e: p.e, n: p.n, aal: p.aal, onGround: p.aal === 0 && p.along < 200 }, 350)
+    if (leg && leg !== round[round.length - 1]) round.push(leg)
+  }
+  assert.deepEqual(round, ['upwind', 'crosswind', 'downwind', 'base', 'final'])
 })

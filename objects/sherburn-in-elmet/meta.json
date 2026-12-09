@@ -1,0 +1,15 @@
+{
+ "id": "sherburn-in-elmet",
+ "centreBng": [
+  451584.0,
+  432128.0
+ ],
+ "trees": 17739,
+ "buildings": 2349,
+ "turbines": 1,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

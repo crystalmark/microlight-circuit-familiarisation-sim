@@ -141,3 +141,38 @@ test('a wingtip on the ground at a taxi does not end the run; at take-off speed 
   assert.ok(Math.abs(taxi.m.bank) * DEG > 13, 'the tip is down, or as good as')
   assert.match(fast.m.crashed ?? '', /held over/)
 })
+
+/** The roll-out after a landing: on the wheels at `mph`, throttle closed, the wind from the left; `hold` is the roll held and `brake` the brake. */
+function rollOut(kt: number, mph: number, hold: number, brake: number) {
+  const world = fromLeft(kt)
+  const m = new FlightModel(QUIK_R)
+  m.reset(0, 0, 0, world)
+  m.v = mph / MPH
+  let tilt = 0
+  let t = 0
+  for (; t < 25 && !m.crashed && m.v > 2; t += DT) {
+    m.step(DT, { pitch: 0.2, roll: hold, throttle: 0, brake, steer: Math.max(-1, Math.min(1, -off(m.heading) * 0.4)) }, world)
+    tilt = Math.max(tilt, Math.abs(m.bank) * DEG)
+  }
+  return { m, tilt, t }
+}
+
+test('on the landing roll a light crosswind does no more to the wing than it does on take-off', () => {
+  // The wind's lift was fitted to the take-off roll and grew with the square of the speed, so
+  // arriving at 60 mph with the bar left alone, 5 kt across had the tip down in 2.6 s.
+  const light = rollOut(5, 61, 0, 0)
+  const more = rollOut(8, 55, 0, 0)
+  const strongLeft = rollOut(10, 50, 0, 0)
+  const strongBraked = rollOut(10, 50, 0, 1)
+  const limitHeld = rollOut(15, 50, -0.5, 0)
+  console.log(
+    `  bar left alone, no brake: 5 kt across from 61 mph tilts the wing ${light.tilt.toFixed(0)}°, 8 kt from 55 mph ${more.tilt.toFixed(0)}°; 10 kt from 50 mph: ${strongLeft.m.crashed ? `tip down after ${strongLeft.t.toFixed(1)} s` : `${strongLeft.tilt.toFixed(0)}°`}, or ${strongBraked.tilt.toFixed(0)}° if braked; 15 kt held down with half the bar ${limitHeld.tilt.toFixed(0)}°`,
+  )
+  assert.equal(light.m.crashed, null)
+  assert.ok(light.tilt > 3 && light.tilt < 10)
+  assert.equal(more.m.crashed, null)
+  assert.match(strongLeft.m.crashed ?? '', /wind got under the wing/, 'ten knots across still wants holding down')
+  assert.equal(strongBraked.m.crashed, null)
+  assert.equal(limitHeld.m.crashed, null)
+  assert.ok(limitHeld.tilt < 12)
+})

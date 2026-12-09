@@ -1,0 +1,344 @@
+{
+  "id": "balado",
+  "name": "Balado",
+  "lat": 56.21742,
+  "lon": -3.45668,
+  "runways": [
+    {
+      "name": "07/25",
+      "widthM": 25,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          309504.0,
+          703855.2
+        ],
+        [
+          310109.8,
+          704090.9
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "07": "right",
+          "25": "left"
+        }
+      }
+    },
+    {
+      "name": "03/21",
+      "widthM": 25,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          309379.7,
+          703529.2
+        ],
+        [
+          309741.1,
+          703984.9
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "03": "right",
+          "21": "left"
+        }
+      }
+    },
+    {
+      "name": "11/29",
+      "widthM": 25,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          309331.3,
+          703584.5
+        ],
+        [
+          309722.2,
+          703397.6
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "11": "right",
+          "29": "left"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      310091.2,
+      704083.6
+    ],
+    "heading": 249
+  },
+  "windsocks": [
+    {
+      "bng": [
+        309902.5,
+        704056.6
+      ],
+      "heightM": 6
+    },
+    {
+      "bng": [
+        309664.2,
+        703580.7
+      ],
+      "heightM": 6
+    }
+  ],
+  "barriers": [],
+  "patterns": [
+    {
+      "runway": "07",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          311061,
+          704461
+        ],
+        [
+          310942,
+          703856
+        ],
+        [
+          310873,
+          703449
+        ],
+        [
+          310876,
+          702659
+        ],
+        [
+          308512,
+          701958
+        ],
+        [
+          308001,
+          703270
+        ]
+      ]
+    },
+    {
+      "runway": "25",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          308001,
+          703270
+        ],
+        [
+          308512,
+          701958
+        ],
+        [
+          310876,
+          702659
+        ],
+        [
+          310873,
+          703449
+        ],
+        [
+          310942,
+          703856
+        ],
+        [
+          311061,
+          704461
+        ]
+      ]
+    },
+    {
+      "runway": "03",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          310596,
+          705063
+        ],
+        [
+          311154,
+          704696
+        ],
+        [
+          309427,
+          702013
+        ],
+        [
+          308574,
+          702513
+        ]
+      ]
+    },
+    {
+      "runway": "21",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          308574,
+          702513
+        ],
+        [
+          309427,
+          702013
+        ],
+        [
+          311154,
+          704696
+        ],
+        [
+          310596,
+          705063
+        ]
+      ]
+    },
+    {
+      "runway": "11",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          310722,
+          702920
+        ],
+        [
+          309752,
+          702012
+        ],
+        [
+          307648,
+          703314
+        ],
+        [
+          308127,
+          704161
+        ]
+      ]
+    },
+    {
+      "runway": "29",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          308127,
+          704161
+        ],
+        [
+          307648,
+          703314
+        ],
+        [
+          309752,
+          702012
+        ],
+        [
+          310722,
+          702920
+        ]
+      ]
+    }
+  ],
+  "avoidAreas": [
+    {
+      "name": "Marked on the airfield's map, 1.9 km north-west",
+      "pointsBng": [
+        [
+          307979,
+          704615
+        ]
+      ],
+      "radiusM": 225
+    },
+    {
+      "name": "Marked on the airfield's map, 1.5 km west",
+      "pointsBng": [
+        [
+          308204,
+          703649
+        ]
+      ],
+      "radiusM": 140
+    },
+    {
+      "name": "Marked on the airfield's map, 1.0 km east",
+      "pointsBng": [
+        [
+          310631,
+          703616
+        ]
+      ],
+      "radiusM": 110
+    },
+    {
+      "name": "Marked on the airfield's map, 2.4 km south-west",
+      "pointsBng": [
+        [
+          307523,
+          702762
+        ]
+      ],
+      "radiusM": 255
+    },
+    {
+      "name": "Marked on the airfield's map, 1.3 km south",
+      "pointsBng": [
+        [
+          309476,
+          702536
+        ]
+      ],
+      "radiusM": 225
+    },
+    {
+      "name": "Kinross",
+      "pointsBng": [
+        [
+          311933,
+          703234
+        ],
+        [
+          311807,
+          701622
+        ]
+      ],
+      "radiusM": 700
+    },
+    {
+      "name": "Milnathort",
+      "pointsBng": [
+        [
+          312056,
+          704678
+        ]
+      ],
+      "radiusM": 600
+    }
+  ],
+  "elevationFt": 420,
+  "radio": {
+    "station": "Balado Radio",
+    "frequency": "118.605"
+  },
+  "proceduresSource": "The airfield's own pilot information page (baladoairfield.co.uk/fly-with-us/pilot-information), read on 3 Dec 2026; it calls itself a preview using draft information and says to confirm with the airfield before flight. Three grass runways, 420 ft; permission preferred before going; \u00a310 landing fee. Runway 03/21 is closed for works until summer 2027 (it is still in the sim). Do not overfly Kinross or Milnathort when in the circuit; remain clear of Portmoak gliding site. The page says to refer to the airfield's Pooleys plate, which was not seen. THE CIRCUIT HEIGHT AND HOW TO JOIN ARE NOT GIVEN on the page: 1,000 ft is the sim's usual figure, not the airfield's, and the overhead join is the textbook one. The runways are OpenStreetMap's (03/21 582 m, 11/29 433 m, and 07/25 cut back to the 650 m the plate gives), which lie on the mown strips in the aerial photo. The old concrete strip beside 03/21 is left out. Not checked on the ground.",
+  "patternsSource": "The airfield's circuit map on the same page (\"For guidance only. Not to be used for navigation\"): one circuit for each runway, all flown to the south and east: 07, 03 and 11 right-hand, 25, 21 and 29 left-hand. The 07/25 circuit follows the motorway down its east side, keeping west of Kinross. The map is an aerial view taken at a slant; it was fitted to the sim's photo with allowance for that (673 matching points) and lands the ends of 03/21 within about 15 m, so the corners are good to perhaps 50 m. The first and last corner of each circuit are moved onto the runway's own line.",
+  "avoid": "Do not overfly Kinross or Milnathort when in the circuit. The airfield's map rings five more places: two to the north-west, one to the east, one to the south-west and the houses south of the field. Remain clear of Portmoak gliding site, about 4 nm east-south-east.",
+  "avoidSource": "Kinross and Milnathort are named on the airfield's page and placed roughly from the map. The other five are the red dashed rings on the airfield's circuit map, which does not name them; their positions and sizes are read off that map and should be good to about 50 m.",
+  "radioSource": "The airfield's page: Balado Radio, 118.605, air/ground, not always manned; then make blind calls to \"Balado Traffic\".",
+  "plateSource": "The owner's SkyDemon plate for Balado (3 Dec 2026): 07/25 grass 650 x 25 m, 03/21 grass 580 x 25 m, 11/29 grass 440 x 25 m; 420 ft; Balado Radio 118.605; circuits 07 right-hand and 25 left-hand, 03 right-hand and 21 left-hand; for 11/29 the plate lists both hands for each direction and says to refer to the airfield's map, which shows 11 right-hand and 29 left-hand, as the sim has. It gives no circuit height. 07/25 is OpenStreetMap's strip cut back at its west end to the published 650 m, which also matches the airfield's own map. The two windsocks are placed from the plate's drawing, fitted to the three runways; the fit is loose (the drawing and the map differ by up to about 40 m), so treat them as near enough to look for, not exact. Heights assumed."
+}

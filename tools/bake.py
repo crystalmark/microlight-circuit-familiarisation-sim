@@ -563,6 +563,9 @@ def main() -> None:
         # an airfield's own circuits, where it publishes ones that are not plain rectangles
         **({"patterns": [{**{k: v for k, v in pat.items() if k != "cornersBng"}, "corners": [local(c) for c in pat["cornersBng"]]}
                          for pat in cfg["patterns"]]} if cfg.get("patterns") else {}),
+        # places the airfield asks pilots not to fly over: each a point or a line, and how far round it
+        **({"avoidAreas": [{"name": a["name"], "radiusM": a["radiusM"], "points": [local(p) for p in a["pointsBng"]]}
+                           for a in cfg["avoidAreas"]]} if cfg.get("avoidAreas") else {}),
         "rings": rings,
         "heights": sources,
         "attribution": "Terrain: " + ", ".join(
@@ -571,10 +574,22 @@ def main() -> None:
         ) + (", Open Government Licence v3.0; " if sources else "") + "Copernicus GLO-30 (ESA). "
                        "Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
     }
-    # trees and buildings come from tools/bake_objects.py; keep pointing at them if they are there
+    # Trees and buildings come from tools/bake_objects.py; keep pointing at them if they are there.
+    # But only if they were found round this centre: every position in them is measured from the
+    # pack's centre, and a runway added or moved can shift that by half a kilometre. (Sherburn's
+    # were left 512 m out that way, with a hangar standing on the runway.) Then they are thrown
+    # away, and put back below from objects/<id>/, which knows the centre it was measured from.
+    before = json.loads((out / "pack.json").read_text()).get("centreBng") if (out / "pack.json").exists() else None
+    moved = before is not None and [float(v) for v in before] != [float(e_c), float(n_c)]
     for key, name in (("trees", "trees.bin"), ("buildings", "buildings.json"), ("features", "features.json")):
         if (out / name).exists():
-            pack[key] = name
+            if moved:
+                (out / name).unlink()
+            else:
+                pack[key] = name
+    if moved:
+        print(f"  the pack's centre has moved from {before[0]:.0f},{before[1]:.0f}: its trees and buildings no longer fit.\n"
+              "  Run tools/bake_objects.py for this airfield to find them again round the new centre.", flush=True)
     (out / "pack.json").write_text(json.dumps(pack, indent=1))
     # Trees and buildings somebody has already found for this airfield are in objects/<id>/:
     # put them in, tinted from the photo just downloaded, unless this pack has its own.

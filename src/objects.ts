@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { buildRunwaySurface } from './runwaySurface.ts'
 import type { BarrierKind, Pack } from './scenery'
+import { ROUGHEST_ACROSS } from './googleMatch.ts'
 
 // Things that stand up from the ground near the airfield: windsocks, walls,
 // fences and hedges placed by hand on the map page. They give you something
@@ -26,9 +27,20 @@ interface Footing {
   lift: number
   finest: number
   read: boolean
+  /** When it was last read, on the class's own clock. */
+  at: number
 }
 
 const KT = 0.514444
+/** Once each place has been read, this many are read again each second, to pick up finer tiles. */
+const LATER_A_SECOND = 30
+/**
+ * A place read from a tile narrower than this is settled, metres: Google's tiles halve in
+ * width from one level to the next, and close to they are 30 m across, now and then 15 m.
+ * It is read again only after a long while, seconds, in case a finer one has come.
+ */
+const SETTLED_ACROSS = 40
+const SETTLED_AGAIN_S = 300
 
 export class AirfieldObjects {
   readonly group = new THREE.Group()
@@ -43,6 +55,8 @@ export class AirfieldObjects {
   private standing: { mesh: THREE.Mesh; base: Float32Array; footing: Uint32Array }[] = []
   private next = 0
   private rounds = 0
+  private owed = 0
+  private clock = 0
   private middle: Point = [0, 0]
 
   constructor(ground: Ground) {
@@ -66,7 +80,7 @@ export class AirfieldObjects {
     this.next = 0
     this.rounds = 0
     const footingAt = (e: number, n: number): number => {
-      this.footings.push({ e, n, own: this.ground(e, n), lift: 0, finest: Infinity, read: false })
+      this.footings.push({ e, n, own: this.ground(e, n), lift: 0, finest: Infinity, read: false, at: -Infinity })
       return this.footings.length - 1
     }
     this.socks = (placed.windsocks ?? []).map((w) => {
@@ -127,8 +141,12 @@ export class AirfieldObjects {
    * slowly, to pick up finer tiles as they arrive. A reading is used only if it comes from a
    * tile as fine as the finest yet seen there, so nothing hops when a coarser tile is swapped
    * in for a moment. `e` and `n` are where the aircraft is: far from the airfield nothing is read.
+   *
+   * After the first time round it is so many a second, not so many a frame (it was two a
+   * frame for the whole flight, 180 soundings a second in a headset), and a place that has
+   * been read from a tile as fine as they come is left for five minutes. `dt` is the frame's length.
    */
-  standOn(surface: Surface | null, e = 0, n = 0) {
+  standOn(surface: Surface | null, e = 0, n = 0, dt = 1 / 60) {
     if (!this.footings.length) return
     let moved = false
     if (!surface) {
@@ -139,18 +157,25 @@ export class AirfieldObjects {
         f.read = false
       }
       this.rounds = 0
+      this.owed = 0
     } else {
       if (Math.hypot(e - this.middle[0], n - this.middle[1]) > 4000) return
-      // the first time round, eight a frame; after that two, which is every place every few seconds
-      for (let k = this.rounds === 0 ? 8 : 2; k > 0; k--) {
+      // the first time round, eight a frame; after that a few a second, and never two in one frame
+      this.clock += dt
+      this.owed = this.rounds === 0 ? 8 : Math.min(1, this.owed + dt * LATER_A_SECOND)
+      // (and no more than once round in one go, however many are settled and passed over)
+      for (let passed = 0; this.owed >= 1 && passed < this.footings.length; passed++) {
         const f = this.footings[this.next]
         this.next = (this.next + 1) % this.footings.length
         if (this.next === 0) this.rounds++
+        if (f.finest < SETTLED_ACROSS && this.clock - f.at < SETTLED_AGAIN_S) continue
+        this.owed -= 1
+        f.at = this.clock
         const there = surface(f.e, f.n)
         if (!there) continue // nothing loaded there yet: try again next time round
         f.read = true
         // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
-        if (Math.abs(there.height - f.own) > 25 || there.across > f.finest * 1.05) continue
+        if (Math.abs(there.height - f.own) > 25 || there.across > f.finest * 1.05 || there.across > ROUGHEST_ACROSS) continue
         f.finest = Math.min(f.finest, there.across)
         const lift = there.height - f.own
         if (Math.abs(lift - f.lift) > 0.02) {

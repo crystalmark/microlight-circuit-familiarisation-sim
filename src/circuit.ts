@@ -2,7 +2,10 @@
 // and how high it is at each point. Kept free of graphics so it can be checked by the
 // tests and shared by the sky markers, the moving map and the map page.
 //
-// Positions are metres east/north of the pack centre. Heights are metres above the runway.
+// Positions are metres east/north of the pack centre. Heights along a path are metres above
+// the start of the runway it is for (where the take-off begins and the landing is aimed).
+// Circuit and joining heights are measured from the airfield's elevation, as an altimeter set
+// to QFE reads them; `raiseM` is how far that is above the start of the runway.
 
 export type Hand = 'left' | 'right'
 export type Leg = 'overhead' | 'deadside' | 'join' | 'upwind' | 'crosswind' | 'downwind' | 'base' | 'final'
@@ -67,7 +70,17 @@ export interface Direction {
    * then lost going round an oval inside that limit, as many times as it takes.
    */
   deadsideMaxM?: number
+  /**
+   * How far the airfield's elevation is above the start of this runway, metres. Circuit and
+   * joining heights are above the airfield, so on a sloping field the level legs are this
+   * much further above a runway's low end. Left out, the runway is taken to be at the
+   * airfield's elevation.
+   */
+  raiseM?: number
 }
+
+/** A height above the airfield, in feet, as metres above the start of this direction's runway. */
+const aboveStart = (d: Direction, ft: number) => ft * FT + (d.raiseM ?? 0)
 
 /** The height an overhead join arrives at for this direction: the airfield's own figure, or 1,000 ft above the circuit. */
 export const overheadFt = (d: Direction) => (d.joinFt && d.joinFt > d.heightFt ? d.joinFt : d.heightFt + OVERHEAD_ABOVE_FT)
@@ -75,7 +88,7 @@ export const overheadFt = (d: Direction) => (d.joinFt && d.joinFt > d.heightFt ?
 export interface CircuitPoint {
   e: number
   n: number
-  /** Metres above the runway. */
+  /** Metres above the start of the runway. */
   aal: number
   leg: Leg
   /** Metres flown from the start of the take-off roll. */
@@ -234,7 +247,7 @@ export function circuitPath(d: Direction): CircuitPoint[] {
   // Heights: off the ground part-way down the runway and climbing to circuit height;
   // level; then down the approach to touch down at the start of the runway.
   const liftOff = Math.min(length * 0.4, 120)
-  const top = d.heightFt * FT
+  const top = aboveStart(d, d.heightFt)
   for (const p of points) p.aal = Math.max(0, Math.min(top, (p.along - liftOff) * CLIMB, (along - p.along) * DESCENT))
   holdFinalTurn(points, d)
   return points
@@ -286,7 +299,7 @@ function holdFinalTurn(points: CircuitPoint[], d: Direction) {
   const first = points.findIndex((p) => p.leg === 'final')
   if (!(least > 0) || first < 0 || points[first].aal >= least) return
   const turn = points[first].along
-  const top = d.heightFt * FT
+  const top = aboveStart(d, d.heightFt)
   const length = Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) || 1
   const last = points[points.length - 1]
   const further = Math.min(length / 2, Math.max(0, least / DESCENT - (last.along - turn)))
@@ -329,8 +342,8 @@ export function overheadJoinPath(d: Direction): CircuitPoint[] {
   const reach = d.heightFt * REACH_PER_FT
   const width = d.heightFt * WIDTH_PER_FT
   const at = (alongRunway: number, out: number): Point => [d.from[0] + u[0] * alongRunway + v[0] * out, d.from[1] + u[1] * alongRunway + v[1] * out]
-  const top = d.heightFt * FT
-  const over = overheadFt(d) * FT
+  const top = aboveStart(d, d.heightFt)
+  const over = aboveStart(d, overheadFt(d))
 
   // the overhead: once round a circle centred on the runway, starting and ending over its start
   const radius = Math.max(length / 2, ORBIT_RADIUS)
@@ -384,6 +397,143 @@ export function overheadJoinPath(d: Direction): CircuitPoint[] {
   return [...points, ...rest]
 }
 
+/**
+ * Which leg of the guidance the aircraft is flying, if any: for the radio prompts and the
+ * name on the moving map.
+ *
+ * Being near the line is not enough. Taking off with an overhead join showing, the nearest
+ * piece of that line is the end of its final, on the runway, and a moment later the level
+ * crossing of the far end: so the plaque said "final, to land" at lift-off and "crosswind
+ * join" on the climb-out. A leg now counts only if the aircraft is going roughly the way
+ * that leg goes, and after a take-off the final does not count until some other leg has
+ * been flown first.
+ */
+export class LegTracker {
+  private last: Point | null = null
+  private track: Point | null = null
+  /** Off the ground from a take-off, and no leg flown yet. */
+  private justOff = false
+  private lastAal: number | null = null
+
+  /** A new flight, or new guidance: nothing flown yet. */
+  reset() {
+    this.last = this.track = null
+    this.justOff = false
+    this.lastAal = null
+  }
+
+  /**
+   * `aal` is the height above the start of the runway, as the path's own heights are, and
+   * `within` how near the line counts as on it, metres.
+   */
+  update(path: CircuitPoint[], at: { e: number; n: number; aal: number; onGround: boolean }, within: number): Leg | null {
+    if (this.last) {
+      const de = at.e - this.last[0]
+      const dn = at.n - this.last[1]
+      const moved = Math.hypot(de, dn)
+      // (standing still, or put somewhere else, says nothing about which way it is going)
+      if (moved > 0.5 && moved < 200) this.track = [de / moved, dn / moved]
+      else if (moved >= 200) this.track = null
+    }
+    this.last = [at.e, at.n]
+    // coming down the last of the final, the start of the climb-out lies along the same piece
+    // of runway: on the way down it is still the final
+    const sinking = this.lastAal !== null && at.aal < this.lastAal
+    this.lastAal = at.aal
+    if (at.onGround) {
+      this.justOff = true
+      return null
+    }
+    let best = -1
+    let least = within * within
+    for (let i = 0; i < path.length; i++) {
+      const p = path[i]
+      const d = (p.e - at.e) ** 2 + (p.n - at.n) ** 2 + (p.aal - at.aal) ** 2
+      if (d >= least) continue
+      // going the way the line goes there, within about 60 degrees
+      const a = path[Math.max(0, i - 1)]
+      const b = path[Math.min(path.length - 1, i + 1)]
+      const len = Math.hypot(b.e - a.e, b.n - a.n)
+      if (this.track && len > 1e-6 && ((b.e - a.e) * this.track[0] + (b.n - a.n) * this.track[1]) / len < 0.5) continue
+      if (this.justOff && p.leg === 'final') continue
+      if (!this.justOff && sinking && p.leg === 'upwind') continue
+      least = d
+      best = i
+    }
+    if (best < 0) return null
+    if (path[best].leg !== 'upwind') this.justOff = false
+    return path[best].leg
+  }
+}
+
+/** Where a practice approach begins: see `finalStart`. */
+export interface FinalStart {
+  e: number
+  n: number
+  /** Height in the sim's metres (above the sea). */
+  u: number
+  /** How steeply it has to come down from there, as a gradient. */
+  slope: number
+  /** Metres before the start of the runway. */
+  outM: number
+  /** Anything the pilot should know about this one, or ''. */
+  note: string
+}
+
+/** A practice approach starts this far out and is aimed this far into the runway, metres. */
+const FINAL_OUT = 300
+const FINAL_AIM_IN = 90
+/** Nothing under a practice approach comes nearer than this, metres. */
+const FINAL_CLEAR = 6
+
+/**
+ * Where to put the aircraft to practise the landing on a runway: lined up on short final.
+ *
+ * Usually that is 300 m before the runway, on the glide (`glide`, the gradient it comes
+ * down at with the throttle closed) to a point 90 m in. The height is worked from the ground
+ * at that point, not from some average for the runway: on one that slopes, the two differ by
+ * metres, and a start worked from the average came down short of a runway that falls away.
+ * If the ground on the way in stands in that line, the start is raised to clear it.
+ *
+ * Where the airfield's own circuit turns onto a final shorter than that (East Fortune's 11
+ * is 180 m, from a turn not below 200 ft), the start is where that turn ends, at its height:
+ * a straight-in from further out would be over the very place the circuit keeps clear of.
+ *
+ * `path` is the direction's circuit, `startHeight` the ground at the start of the runway
+ * and `groundHeight` the ground anywhere, all in the sim's metres.
+ */
+export function finalStart(d: Direction, path: CircuitPoint[], startHeight: number, groundHeight: (e: number, n: number) => number, glide = 1 / 10.5): FinalStart {
+  const length = Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) || 1
+  const u: Point = [(d.to[0] - d.from[0]) / length, (d.to[1] - d.from[1]) / length]
+  if (d.pattern) {
+    // the furthest-out point of the airfield's own final that is lined up with the runway
+    const end = path[path.length - 1]
+    let own: { p: CircuitPoint; out: number } | null = null
+    for (const p of path) {
+      if (p.leg !== 'final') continue
+      const out = -((p.e - d.from[0]) * u[0] + (p.n - d.from[1]) * u[1])
+      const off = Math.abs((p.e - d.from[0]) * u[1] - (p.n - d.from[1]) * u[0])
+      if (out > 0 && off < 5 && (!own || out > own.out)) own = { p, out }
+    }
+    if (own && own.out < FINAL_OUT - 20 && own.p.aal > 15) {
+      const slope = own.p.aal / Math.max(1, end.along - own.p.along)
+      const steep = slope > glide * 1.25 ? `About 1 in ${Math.round(1 / slope)}, steeper than it glides: bar in` : ''
+      return { e: own.p.e, n: own.p.n, u: startHeight + own.p.aal, slope, outM: own.out, note: `The airfield's own final${steep ? `. ${steep}` : ''}` }
+    }
+  }
+  const at = (along: number): Point => [d.from[0] + u[0] * along, d.from[1] + u[1] * along]
+  const aim = at(FINAL_AIM_IN)
+  let top = groundHeight(aim[0], aim[1]) + (FINAL_OUT + FINAL_AIM_IN) * glide
+  let lift = 0
+  for (let s = 0; s <= FINAL_OUT; s += 10) {
+    const [e, n] = at(s - FINAL_OUT)
+    lift = Math.max(lift, groundHeight(e, n) + FINAL_CLEAR - (top - s * glide))
+  }
+  top += lift
+  const [e, n] = at(-FINAL_OUT)
+  return { e, n, u: top, slope: glide, outM: FINAL_OUT, note: lift > 0.5 ? `Started ${Math.round((lift * 3.28084) / 5) * 5} ft higher, to clear the ground on the way in` : '' }
+}
+
 /** The point of a path nearest to a position, counting height as well as distance over the ground. */
 export function nearestOnPath(path: CircuitPoint[], e: number, n: number, aal: number): { point: CircuitPoint; distance: number } | null {
   let best: CircuitPoint | null = null
@@ -398,10 +548,16 @@ export function nearestOnPath(path: CircuitPoint[], e: number, n: number, aal: n
   return best ? { point: best, distance: Math.sqrt(least) } : null
 }
 
+/**
+ * True where the overhead join drawn is only the textbook one: the airfield has given
+ * neither a joining height nor a limit on its dead side, so nothing says it joins this way.
+ */
+export const joinIsTextbook = (d: Direction) => !(d.joinFt && d.joinFt > d.heightFt) && d.deadsideMaxM === undefined
+
 /** A line saying what an overhead join is, for the pilot. */
 export function describeJoin(d: Direction): string {
   const ft = (n: number) => n.toLocaleString('en-GB')
-  return `runway ${d.number}, overhead at ${ft(overheadFt(d))} ft, down on the dead side to a ${d.hand}-hand circuit at ${ft(d.heightFt)} ft${d.assumed ? ' (assumed)' : ''}`
+  return `runway ${d.number}, overhead at ${ft(overheadFt(d))} ft, down on the dead side to a ${d.hand}-hand circuit at ${ft(d.heightFt)} ft${d.assumed ? ' (assumed)' : ''}${joinIsTextbook(d) ? '. The textbook join: nothing published for this airfield says it joins this way' : ''}`
 }
 
 /** A line saying what a circuit is, for the pilot. */

@@ -18,7 +18,7 @@ Open http://localhost:5173.
 
 Keys: arrows move the bar (down = push out, nose up), W/S engine rpm up/down
 (Shift for faster), Z/X steer on
-the ground, B brake, R back to the runway, 1/2/3… start from each runway end, O runway outlines, drag the mouse to look around.
+the ground, B brake, R back to the runway, 1/2/3… start from each runway end, O runway outlines, Q altimeter on QFE or QNH, drag the mouse to look around.
 
 ## Run it in the Quest 3
 
@@ -34,6 +34,19 @@ and the headset on the same Wi-Fi, type that address into the Quest's browser.
 The certificate is home-made, so the browser warns once: choose Advanced, then
 Proceed. Then press **Enter VR**.
 
+If the headset cannot get the page, the server's own output says how far it
+got: a line "192.168.x.x opened /" each time another machine opens the page,
+and "connected, but no secure connection was made" when the headset reached
+the Mac but its browser would not accept the certificate (accept the warning
+again). No line at all means nothing arrived: the wrong address, or the two
+are not on the same network.
+
+The address has to be `https`. A browser given the bare address may ask in
+plain `http`, which used to get no answer at all (the Quest's browser said
+"empty response" and the server looked dead). Now the server sends such a
+request on to the same address on https, and says so in its output
+(`plainToSecure` in `vite.config.ts`).
+
 In the headset:
 
 - **Taking the bar:** turn your hands palm down, as on a bar, and you have hold
@@ -46,6 +59,7 @@ In the headset:
   flies hands-off, which is how to see what speed and climb a given rpm gives.
 - **A** or **X** recentres the view. Pressed while holding the bar, it also
   makes where your hands are the bar's neutral place.
+- **A** or **X** held down for a moment takes a screenshot instead (see Screenshots).
 - A compass is clamped to the front strut, below where the bar meets the strut
   and just left of the moving map: a card floating in a clear ball, staying
   level as the aircraft pitches and banks. It reads like a real one: the figures run
@@ -59,6 +73,56 @@ In the headset:
 - Left stick: nosewheel steering. Left trigger: brake.
 - **B**: back to the runway the circuit shown is for (see Circuit guidance).
 - **Y**: onto short final for that runway, to practise the landing (see Practising the landing).
+
+### Steady in the headset
+
+- **The flight moves on by exactly each frame's length** (`src/sim/pace.ts`).
+  It used to go in fixed steps of 1/120 s, which is one step every frame at
+  120 frames a second and two at 60, but a headset draws 72 or 90: one frame
+  got one step and the next two, so the world went past 0.25 m in one frame
+  and 0.50 m in the next. Flown for 40 seconds through a take-off, a climb
+  and a turn, the aircraft ends within half a metre of the same place at 60,
+  72, 90 and 120.
+- **The cockpit leans half as much as the wing on its wheels and all of it
+  in the air**, and now goes from one to the other over 0.4 s. It used to
+  change in one frame at lift-off and touchdown.
+- **The flight stops while the headset's own menu is up**, since the
+  controllers then belong to the menu, and when you leave VR. It carries on
+  when the menu closes or you go back in; out of the headset, **P** carries
+  on too.
+- **The headset's own recentre** (holding its menu button) puts you back in
+  the seat, as A or X does; it used to leave you sitting off to one side.
+- **Leaving VR** puts the page's view back in the seat looking ahead. It was
+  left where the headset last was, with one eye's lens.
+- **If the graphics are lost** (a headset does it when memory runs short)
+  the page says so and loads again, once; a second time within a minute it
+  stops and says to reload.
+- **Coming back from the map page** loads the sim afresh, so a runway you
+  moved is where you put it.
+- **Clouds stay level.** Each puff is a card turned to face you; it is now
+  turned to face where you are with its top edge level in the world. Before,
+  every cloud tipped over as you tilted your head or banked, and the two eyes
+  saw the cards turned differently.
+
+### Screenshots
+
+To show what is wrong with something, take a picture of it: hold **A** or
+**X** down for a moment in the headset (the controllers buzz; let go sooner
+and it recentres the view as before), or press **K** on the Mac. "Screenshot 3
+kept" shows on the page and across the moving map.
+
+The picture is what you were looking at, drawn afresh from between your eyes
+as one ordinary picture, 1600 by 1200 (`src/screenshot.ts`). It is kept in
+`shots/` on the machine the sim is served from, named by the time and the
+airfield, with a `.json` beside it saying where it was taken: where the
+aircraft was, its height and heading, where your eyes were and which way they
+looked, which ground was showing, and the read-out's line about tiles and
+memory. So whoever looks at it can go and stand in the same place.
+
+`shots/` is not in git: the pictures show Esri's photos or Google's tiles.
+The dev server takes only a JPEG, of limited size, from this machine or the
+home network, under a name of its own making, and no more than 400 of them
+(`shotsApi` in `vite.config.ts`).
 
 The headset draws for sharpness, so the instruments can be read from the seat.
 If it struggles, add `?sharp=1&foveation=1` to the address to trade sharpness
@@ -103,6 +167,12 @@ builds it:
 ```bash
 uv run tools/bake.py airfields/oxenhope.json
 ```
+
+Every tree and building is kept as metres from the pack's centre. Adding or
+moving a runway can shift that centre by half a kilometre; `bake.py` then
+throws the pack's own trees and buildings away and says to run step 3 again.
+(It used to keep them, and Sherburn's stood 512 m out, a hangar on the
+runway.)
 
 The photos cannot be passed on (they are Esri's), so the pack itself is not in
 git and everyone bakes their own. The objects can be, with one thing left
@@ -151,10 +221,33 @@ grid and one photo. A pack is about 25 MB.
   imagery service before putting the sim anywhere public.** The pack folder and
   the download cache are kept out of git for the same reason.
 
+### Smooth runways
+
+The survey gives a height every metre or so, each a few centimetres out. Over
+a field that is nothing; under the wheels at 45 mph it was a jolt ten times a
+second on every runway, tarmac as much as grass, and here and there the
+survey had caught something standing on a runway (East Fortune's 11/29 had a
+30 cm step in it). So when a pack is loaded the ground under each runway is
+redrawn before anything is built on it (`src/runwayGround.ts`): the survey's
+own heights down the middle, with anything shorter than a few tens of metres
+taken out and one even tilt across, eased back into the surveyed ground over
+8 m at the edges and 15 m beyond each end. The runway's slope and any long
+hump or dip stay: Crosland Moor still falls 27 m end to end, Oxenhope keeps
+its 1.6 m hump. It is done at load, not in the bake, so it follows a runway
+moved on the map page and needs no pack rebuilding. Rufforth East's jolts
+went from 0.48 m/s to 0.02.
+
 ### Where the rings meet
 
 Each ring's outer edge is eased into the heights of the next ring out, so the
-ground is continuous where they meet. It matters most in Scotland, where the
+ground is continuous where they meet. The sim does it again when a pack is
+loaded (`src/rings.ts`), over a band three of the coarser ring's cells wide:
+all of the difference at the edge, so there is no gap, and none of it at the
+band's inner side. Only the outermost row used to be moved. At the headset's
+quality, where each ring keeps every other point, the rings differ by more,
+and all of it was in that one row: at Crosland Moor a step of 8.9 m in one
+16 m cell, two kilometres out, which showed as a crease running round the
+airfield. No one cell now takes more than 1.2 m of it. It matters most in Scotland, where the
 4 km ring is LIDAR (bare ground) and the 16 km ring is the 30 m worldwide
 model, which includes treetops and roofs: before this the two differed by up
 to 12 m, which showed as a cliff 2 km from the airfield. The photo also gets
@@ -202,9 +295,9 @@ not. That is a little less reliable than the English method.
   and its number at each end, all sized to the runway. They are the usual
   markings, not what is really painted there, which has not been checked. A
   grass runway keeps the photo's grass and is only made paler, with a mower's
-  stripes. A beach is left alone. On Google's ground the runway is stood on
-  Google's surface, which can make the paint wobble where that surface is
-  lumpy. A runway whose position has not been checked on the map page will be
+  stripes. A beach is left alone. On Google's ground the runway lies on
+  Google's surface, which is itself pressed flat under every runway (see
+  Google's 3D tiles, below). A runway whose position has not been checked on the map page will be
   drawn a little off the one in the photo: move it there. `?runway=photo`
   leaves the runways as the photo has them.
 - **A runway for emergency use only** (`"emergencyOnly": true` on the runway in
@@ -373,6 +466,16 @@ read-out on the page says how much wind is across and warns when the wing is
 coming up. 15 kt is taken as the QuikR's crosswind limit, from memory of the
 handbook. There is still no gusting, no turbulence and no wind gradient.
 
+The wind's lift on the wing grows with the air over it only up to about 38 mph,
+the speed the wheels leave the ground at, while the bar's hold on the wing goes
+on growing. So the roll-out after a landing behaves like the take-off roll in
+the same wind. With the bar left alone and no brake, 5 kt across from a 61 mph
+touchdown tilts the wing about 8°, and 8 kt from 55 mph about 13°; 10 kt from
+50 mph has the tip down in four seconds, or tilts it 9° if you brake; and
+15 kt held down with half the bar is 11°. (The lift was fitted to the take-off
+roll and left growing with the square of the speed: arriving at 60 mph, 5 kt
+across had the tip on the ground in two and a half seconds.)
+
 ### Landings are graded
 
 As the wheels meet the ground the sim says how it went, on the page and on the
@@ -391,8 +494,24 @@ take, about 415 ft/min:
 
 It also gives the airspeed and ground speed, where on the runway you came down
 (how far in, how far off the middle, how much is left), and remarks on a
-touchdown that was fast, banked, bounced, short, long or off the runway. A
-bounce or a wing well down marks the grade down. A bounce means the wheels
+touchdown that was fast, banked, bounced, short, long, downwind or off the
+runway.
+
+- **Which runway.** Where runways cross or lie side by side it is the one you
+  were travelling along, by your path over the ground and not where the nose
+  pointed. (The first in the airfield's list used to win: touching down just
+  into Oxenhope's 07 was reported as "159 m into runway 11".)
+- **Short.** Coming down up to 150 m before a runway you were heading for is
+  given as so many metres short of it, and that remark comes first. It used
+  to be "not on a runway" from 15 m out.
+- **Downwind.** Faster over the ground than through the air by 3 kt or more
+  is remarked on, with the figure.
+- **The roll-out.** Once stopped, the report comes up again with how far it
+  took to stop and how much runway was left. Leave the end or the side of the
+  runway still doing 10 mph or more and it says so in red, with the speed.
+  The hedge is still not solid.
+
+A bounce or a wing well down marks the grade down. A bounce means the wheels
 coming a foot or more back off the ground: touching down at flying speed they
 skim an inch or two for a moment, and that is not counted (it used to be, so
 even a well held-off landing was "bounced once" and a fast one "heavy"). Drift sideways is only marked
@@ -540,6 +659,9 @@ turn to face the aircraft, not your eyes, so they hold still when you look
 around in the headset. The moving map shows the same
 circuit as a dashed line.
 
+- The line is not drawn along the ground. It used to run down the middle of
+  the runway at head height: unseen from inside it, and a pale wall across
+  half the view from a start a metre or two to one side (Sherburn).
 - It starts on the circuit for the runway you start from. **C** steps through
   each runway direction and then to none; in the headset, press the left stick
   in. The choice of on or off is remembered. Each change is named across the
@@ -556,13 +678,56 @@ circuit as a dashed line.
 - Each runway's circuit height, and whether it is left- or right-hand for each
   direction, are set on the map page, which also draws both circuits.
 - Where nothing has been set, the sim assumes left-hand at 1,000 ft above the
-  runway and says "assumed". So far only East Fortune East is set (24
-  left-hand, 06 right-hand, 1,000 ft).
+  airfield and says so wherever the circuit is named: "ASSUMED" on the
+  downwind sign in the sky and in the band on the moving map.
+- Circuit and joining heights are above the airfield's elevation, which the
+  sim takes as the highest point of its runways from its own survey, and each
+  line comes down to the ground at the start of its own runway (see The
+  altimeter). They used to be measured from the average of the runway's two
+  ends, which on a sloping runway put the end of the final metres above or
+  below the threshold.
 - The size follows the height: the downwind leg is 1.2 m out for every foot of
   height, and the circuit reaches 1 m beyond each end of the runway for every
   foot. The climb is drawn at about 950 ft/min and the descent at about
   650 ft/min, both at 65 mph. It is a plain rectangle with rounded corners: it
   does not yet bend round villages or follow a published noise-abatement route.
+
+### The altimeter
+
+The **Altimeter** list on the page, or **Q**, sets it to QFE or QNH, and the
+choice is remembered (`?alt=qnh` sets it too). There is no control for it in
+the headset: choose before going in.
+
+- **QFE** (the default) reads nought on the airfield, so on the downwind leg
+  it reads what the sign says. **QNH** reads height above the sea.
+- The setting is in the altimeter's little window with its name under it. The
+  sim's air is a standard day, so QNH is 1013 and QFE is whatever that makes
+  the pressure at the airfield: 974 at Oxenhope.
+- The moving map's figure follows the dial: "HEIGHT (QFE)" or "ALTITUDE
+  (QNH)". The airfield's elevation is beside its name at the top of the map,
+  and the band that names the guidance gives each height both ways: "CIRCUIT
+  29 LEFT-HAND · 1,000 ft · QNH 2,080".
+- The elevation is the sim's own, the highest point of the runways in its
+  survey. It is within a few feet of the published figure at most airfields
+  and 13 ft over at St Michaels (29 ft against 16). It is not a published
+  figure: take that from the airfield's plate.
+
+The altimeter used to read above the sea only, with 1013 painted in its
+window, while every sign gave heights above the runway and the elevation was
+shown nowhere: at Oxenhope, a sign saying 1,000 ft against a dial at 2,080.
+
+### What has not been checked
+
+At the start, and again on going into the headset, the moving map lists what
+about this airfield is a guess: runway positions that came from OpenStreetMap
+and have not been checked, circuits that are only the assumed left-hand at
+1,000 ft, an overhead join that is only the textbook one, and a radio
+frequency that is only SafetyCom because nothing is recorded. The same shows
+where each is used: "ASSUMED" on the downwind sign and in the map's band,
+"TEXTBOOK, NOT PUBLISHED" on the overhead join's sign, and "(assumed)" after
+the station's name on the plaque. Before this the page said some of it for a
+few seconds, and in the headset a guessed circuit looked exactly as sure as a
+published one.
 
 ### An airfield's own circuits
 
@@ -583,6 +748,49 @@ overhead at 1,500 ft, then down on the dead side to the north. That last rule
 leaves only about 180 m of final, so the sim's line touches down half-way
 along the runway and is still about 1 in 6, steeper than the aircraft glides.
 There is no drawing tool for patterns yet: the corners are typed in.
+
+Four more are set from their operators' own diagrams, each one fitted to the
+map and its corners read off:
+
+- **St Michaels**: six circuits at 500 ft, all east of the field (35, 31 and
+  03 right-hand; 17, 13 and 21 left-hand), with the overhead join at 1,500 ft
+  and the descent kept within about 450 m on the dead side, to the west.
+- **Sherburn-in-Elmet**: the club's noise-abatement circuits at 1,000 ft (01,
+  06 and 10 right-hand; 19, 24 and 28 left-hand), which bend round the five
+  villages the AIP says not to fly over, and the overhead join at 2,000 ft.
+- **Fife**: both circuits to the south (06 right-hand, 24 left-hand), flown
+  as the airport draws them, with the leg of 290 degrees over the golf course
+  before lining up on 24. The airport does not publish a circuit height:
+  1,000 ft is unconfirmed.
+- **Balado**: a circuit for each of the three grass runways, all to the south
+  and east (07, 03 and 11 right-hand; 25, 21 and 29 left-hand), the 07/25 one
+  following the motorway to keep west of Kinross. The airfield's page gives no
+  circuit height either: 1,000 ft is the sim's usual figure.
+
+Each file says where its figures came from (`proceduresSource`,
+`patternsSource`) and how far to trust them. `test/airfields.test.ts` checks
+every airfield's own circuits: that each goes round the way it says, leaves
+and arrives lined up with its runway, and reaches its height.
+
+### Places not to fly over
+
+`avoidAreas` in an airfield's file lists the places it asks pilots to keep
+clear of: villages, farms, a row of houses. Each has a name, one or more
+points (`pointsBng`, National Grid metres) and a `radiusM`: one point makes a
+circle, several make a band that wide along the line through them.
+
+```json
+"avoidAreas": [{ "name": "South Milford", "pointsBng": [[449580, 431570]], "radiusM": 700 }]
+```
+
+They show as red patches on the moving map and on the map page (which names
+them), so you can see where the circuit runs between them. They are not
+drawn in the sky or on the ground, and nothing happens if you fly over one.
+The plain-words version, with anything that is not a place on the map (a
+parachute zone, a neighbouring airfield's airspace), is the `avoid` line in
+the same file. St Michaels' nine and five of Balado's come from the
+operators' own diagrams; Sherburn's, Fife's and Balado's towns are named by
+the airfield and placed, roughly, from OpenStreetMap.
 
 ### An airfield's own joining height
 
@@ -636,6 +844,16 @@ the aircraft.
   circuit takes. Hold the bar a little out to keep it at 60; hands-off it
   speeds up and comes down short. After a crash from one of these you go back
   onto final, not to the runway.
+  - The height is worked from the ground 90 m into the runway, where the
+    approach is aimed, and raised if the ground on the way in stands in the
+    line (the map says by how much). It used to go by the average of the
+    runway's two ends: at Crosland Moor, which falls 27 m end to end, that
+    started the approach to 07 at 78 ft, not 120, and it came down short.
+  - Where the airfield's own circuit has a final shorter than 300 m, you start
+    where its final turn ends, at its height. East Fortune's 11 is about 120 m
+    out at 170 ft, about 1 in 6, which is steeper than the aircraft glides:
+    the map says "bar in". A straight-in from 300 m would be over the place
+    that circuit is drawn to avoid (`finalStart` in `src/circuit.ts`).
 - **Height ticks.** Below 30 ft on the way down a tick sounds, faster and
   higher the nearer the wheels are to the ground: one a second at 30 ft,
   three a second at 10 ft, ten a second from 3 ft down, like a parking
@@ -751,7 +969,12 @@ The call for each leg is prompted in two places.
   before take-off it is the departure call; in the air each leg's call comes
   up as the leg begins; after landing, once slowed down, "runway vacated"; and
   on the way in to an overhead join the first call comes up on coming within
-  3 nm of the overhead. A call stays on the plaque until the next one is due,
+  3 nm of the overhead. A leg counts as begun only when you are near its line
+  and going roughly the way it goes (`LegTracker` in `src/circuit.ts`), and
+  after a take-off the final does not count until another leg has been flown.
+  Before that, taking off with the overhead join showing brought up "final,
+  to land" at lift-off and "crosswind join" on the climb-out, since those
+  pieces of the line were the nearest. A call stays on the plaque until the next one is due,
   and its heading is on a bright tab for the first 12 seconds
   (`src/radioPrompt.ts`). The radio beside it is tuned to the airfield's
   frequency.
@@ -791,7 +1014,7 @@ fuel and oil pressure at the sides, then coolant temperature, exhaust
 temperature, the trim indicator, the Rotax rev counter and oil temperature,
 with the switches, transponder head and handheld radio below.
 
-- **Live:** airspeed (mph), vertical speed, altimeter and rpm.
+- **Live:** airspeed (mph), vertical speed, altimeter (on QFE or QNH, see The altimeter) and rpm.
 - **Plausible, not measured:** oil pressure and the temperatures follow how
   hard the engine is working. Fuel sits at three-quarters.
 - **Not live:** the trim indicator and the switches.
@@ -807,6 +1030,16 @@ npm test
 Checks the flight model's numbers: level flight at 3,300 rpm, settling hands-off,
 the bar-forward take-off, climb, what the bar does on full throttle, glide, stall,
 turning, and how a sloping runway changes the take-off and landing roll.
+It also checks the airfield files: each airfield's own circuits, its places not
+to fly over, and how its radio frequency is written.
+And the smoothing of the ground under a runway, and the rule for hiding the
+sim's buildings where Google's 3D ground has them already.
+And that no building found for an airfield stands on one of its runways, and
+what the dev server will take as a screenshot.
+And the wind on the landing roll, which runway a landing was on, where a
+practice approach starts, and which leg of the guidance is being flown.
+And that every frame moves the flight on evenly at 60, 72, 90 and 120 a
+second, that the view does not ride over roofs, and how the rings are joined.
 
 ## Layout
 
@@ -818,6 +1051,11 @@ turning, and how a sloping runway changes the take-off and landing roll.
 - `src/dashboard.ts` the instrument panel; `src/compass.ts` the compass on the front strut; `src/tablet.ts` the moving map on the dash; `src/shadow.ts` the aircraft's shadow.
 - `src/circuit.ts` each runway's circuit and overhead join; `src/circuitMarkers.ts` draws them in the sky.
 - `src/googleGround.ts` Google's 3D tiles as the ground you see (see below).
+- `src/googleMatch.ts` whether Google has modelled the buildings of a square, so the sim's are hidden there.
+- `src/screenshot.ts` takes a screenshot; `src/shots.ts` what goes with one and what the dev server will take.
+- `src/vrGate.ts` when the Enter VR button may be pressed; `src/enterVr.ts` the button itself.
+- `src/sim/pace.ts` how far the flight is moved on each frame; `src/ride.ts` how the view rides on Google's ground; `src/rings.ts` how the rings of ground are joined; `src/credit.ts` Google's credit.
+- `src/runwayGround.ts` makes the ground under each runway smooth when a pack is loaded.
 - `src/objects.ts` windsocks, walls, fences and hedges.
 - `src/landscape.ts` trees and buildings; `src/features.ts` wind turbines and aircraft on show.
 - `src/main.ts` ties it together.
@@ -839,42 +1077,152 @@ into VR.
   use the sim's own LIDAR heights. The sim's own ground stays on show until
   Google's has arrived.
 - The sim's own trees and buildings stay, except where Google's ground
-  already has them standing up from it. Each 512 m square of them is checked
-  when you come within 1.5 km: if Google's surface is well above the sim's
-  ground at most of a few of its trees or buildings, Google has modelled
-  them and the square is hidden. So open country and small airfields, where
-  Google has only a flat photo, keep the sim's buildings and trees, and
-  towns do not get two of everything. Wind turbines and aircraft on show
-  always stay.
+  already has them standing up from it. Each 512 m square of buildings is
+  judged by its houses: at up to 24 of them, is Google's surface higher at
+  the house than it is a few metres off on either side? Near to, on tiles
+  under 400 m across, a quarter of them standing proud means Google has
+  modelled the place, and the square is hidden with the trees of the same
+  square. Far off, Google's tiles smooth half the houses away, so what has
+  been settled near to says how to read the distant squares. Every square
+  is checked, however far away, the nearest first; it takes about half a
+  minute after Google's ground has loaded, and goes on being checked as
+  finer tiles arrive. So open country and small airfields, where Google has
+  only a flat photo, keep the sim's buildings and trees, and towns do not
+  get two of everything. Wind turbines and aircraft on show always stay.
+  On coarse tiles it takes two houses standing proud to hide a square: one
+  in five was enough, and hid farms round Oxenhope that Google has only a
+  photo of. A look whose five soundings came from tiles of different widths
+  is thrown away, since a finer tile lies a metre or more off the coarser
+  one beside it and the step read as a house. The squares an airfield
+  stands in (a runway within 400 m of the middle) are judged on fine tiles
+  or not at all, so its hangars are not hidden on coarse tiles at the start
+  of a flight. (Google's 3D cover begins about a kilometre north of
+  Oxenhope: the pack has both kinds of ground in it.)
+  A square with fewer than five buildings (the two or three hangars that
+  are all an airfield in open country has) is not judged by its own
+  readings, where one odd one would hide the lot: it goes by what the
+  squares round about have turned out to be, and stays until that is known.
+  "Round about" is within 1.6 km. It used to be the whole pack, 16 km
+  across, so where the edge of what Google has flown runs through a pack the
+  town on one side could hide the hangars in open country on the other.
+  (`src/googleMatch.ts` has the rule and the measurements behind it: at
+  Crosland Moor, on the edge of Huddersfield, three-quarters of the
+  buildings Google had modelled used to show as boxes inside Google's own,
+  because squares were judged by "most of five" against the sim's ground
+  and only within 1.5 km. Comparing with the sim's ground also misfires on
+  a hillside, where Google's coarse ground is metres off the survey.)
 - Google's ground is placed by the airfield's latitude and longitude, turned
   to National Grid north, scaled to the grid, and then raised or lowered
-  until it meets the sim's ground at the middle of the first runway. A coarse
-  tile gives a rough first fit; the first fine tile there (the size Google
-  shows from circuit height and below) sets it exactly, and once two fine
-  readings agree it is locked and never moved again. It used to keep
-  following whichever tile was showing, and as tiles differ by a metre or so
-  the whole ground heaved up and down, most of all sitting on the runway.
+  until it meets the sim's ground on the runways. Every piece of Google's
+  ground that lies on a runway says how far it would need raising, and the
+  finest tiles in view decide: coarse ones give a rough first fit, a coarser
+  set never overrules a finer one, and once the tiles Google shows close to
+  (under 60 m across) have agreed twice it is locked and never moved again.
+  It used to be matched at one point, the middle of the first runway, and
+  locked on any tile under 120 m. At Rufforth East the 90 m tiles lie up to
+  2.5 m above the 45 m ones, so everything near the aircraft was left 2.4 m
+  low, with a step across the runway where the sharp tiles met the blurred.
+  Before that it followed whichever tile was showing, and the whole ground
+  heaved up and down.
+- Under every runway Google's ground is pressed flat onto the sim's own
+  smoothed runway (`press` in `src/googleGround.ts`): fully on the runway and
+  for a few metres either side and beyond each end, easing back to Google's
+  own heights over the next 12 m. It is done to each tile as it arrives, to
+  the corners of its triangles, so it holds for sharp tiles and blurred ones
+  alike and the runway has no step where they meet. Only heights move: an
+  aircraft that stood on the runway when Google photographed it is still
+  painted there, flat. Nothing is stored; a tile is as Google sent it when
+  next fetched. (Left alone, Google's runway had lumps where gliders stood
+  and spikes where a single point of the drawn runway found no tile to stand
+  on.)
   (A pack's `centreLatLon` is the position of its `airfield` point, not of
   its centre; treating it as the centre put Google's ground 270 m out at
   Troutbeck.)
-- On and near the ground the view rides on Google's surface. Matched at the
-  middle of the runway, Google's ground still differs from the sim's by a
-  metre or so elsewhere along it (1.1 m at the end of the beach at Carradale
-  Bay), which would bury the wheels or leave your eyes at sand level. So the
-  view is raised or lowered by the difference under the aircraft, eased in
-  over the last 200 ft of a descent. Only the view moves; the wheels, the
-  altimeter and the world do not.
+- Google's ground is laid flat. It comes as a piece of the globe, which
+  curves away from the airfield: 2 m lower than a flat map has it at 5 km,
+  18 m at 15 km, 50 m at 25 km. The sim's world is a flat map (the National
+  Grid, with heights above the sea), and the wheels and the altimeter go by
+  it. So on a flight from Oxenhope to Leeds, 25 km off, the ground you saw
+  was 50 m (164 ft) below the ground the aircraft met, and it crashed in
+  mid-air above the rooftops. Now every point of Google's ground is drawn
+  raised by what the curve has dropped it (`flat` and `flatten` in
+  `src/googleGround.ts`). The soundings add the same, the tile library is
+  shown each view lowered to match so it chooses the right tiles, and the
+  ball three.js culls each piece by is moved with it. Over Leeds the two
+  grounds now agree to within 4 m, which is the difference between the
+  two surveys. Nothing changes at the airfield.
+- A tall thing on the horizon to the east of Oxenhope is Leeds: its tallest
+  buildings, 16 miles off, which Google's far tiles show as one or two
+  spikes about 120 m high standing out of the haze. Close to they are
+  ordinary tower blocks among many.
+- A sounding of Google's ground tries every tile being shown when the tile
+  library's own answer is missing or comes from a wide tile (`sound` in
+  `src/googleGround.ts`). The library goes down its tree of tiles box by
+  box, and Google's boxes do not always hold what is in them: at Oxenhope
+  a strip 30 m wide runs north to south across both runways where a
+  sounding met nothing, or met a tile 12 km wide that was 9 m out. The
+  corners of the mown runway in that strip were stood on that, and showed
+  as pale pyramids ten metres high. Nothing is stood on a tile wider than
+  800 m any more (`ROUGHEST_ACROSS`): it waits on the sim's own ground
+  for a finer one.
+- On and near the ground the view rides on Google's surface. On a runway
+  that is now the sim's own height. Off it, Google's ground still differs
+  from the sim's by a metre or so here and there, which would bury the wheels
+  or leave your eyes at grass level. So the view is raised or lowered by the
+  difference under the aircraft, eased in over the last 200 ft of a descent.
+  Only the view moves; the wheels, the altimeter and the world do not.
+  A sounding straight down lands on whatever is there, and taking every one
+  as ground carried the view up and over each roof and treetop on a low
+  approach. So a sounding counts as ground only if it follows on from the
+  last one that did, allowing for how far the aircraft has moved
+  (`src/ride.ts`): the difference between the two grounds changes by a metre
+  in a few hundred, a roof by several metres in a few.
 - Tiles are chosen for each eye of the headset separately, and kept loaded
   for about 100° either side of where you are looking, out to 8 km and at
   half the detail, so that turning your head does not show them arriving.
   They still sharpen as you get closer.
+- The tile library fetches tiles on the page's animation frames, and a page
+  gets none while a headset session is running. So `GoogleGround.update`
+  tells the library of the session (`Scheduler.setXRSession`) and it uses the
+  headset's frames. Without that nothing arrived after "Enter VR": the
+  ground stayed as coarse as it was when you pressed it, with steps where
+  coarse tiles met fine ones. The sign of it is the read-out stuck at a few
+  per cent loaded with the memory figure not moving.
+- The Enter VR button waits for the ground (`src/vrGate.ts`). On Google's
+  ground it reads "LOADING GROUND 63%" and cannot be pressed until the tiles
+  for the view from the runway have all arrived and the ground has been
+  matched to the runway's height; then it reads "ENTER VR". If the loading
+  never settles it opens anyway after 45 seconds, since tiles go on loading
+  once you are in. On the sim's own scenery it opens as soon as the sim has
+  started. Getting out of VR is never held back. The button is the sim's own
+  (`src/enterVr.ts`). three.js's also offered the session to the headset
+  browser's own VR control as soon as the page loaded, which let you in
+  round the wait.
+- A tile that fails to load is asked for again: after 5 seconds, then at
+  longer intervals up to a minute. The tile library never asks twice, so a
+  moment without Wi-Fi left a patch of ground coarse for the rest of the
+  flight with nothing said. The read-out and the moving map say how many are
+  being tried again. Failing to get started at all is tried three times
+  before going back to the sim's own scenery, and that no longer overwrites
+  the ground you chose: next time it tries Google's again.
+- Finding the height of Google's ground at a point is work, and a headset
+  has a frame to draw every 11 to 14 ms. Standing fences and markers on it
+  was two soundings a frame for the whole flight; it is now thirty a second,
+  and a place read from a fine tile is left for five minutes. A look at a
+  tree or a building is five soundings, which were made in one frame; they
+  are now made one a frame, and a fifth as often once everything near is
+  well known.
 - In a headset new tiles simply appear; on the page they dissolve in
   (`?dissolve=1` or `0` forces either). The dissolve is a speckle that lets
   what is behind show through, and in the headset it shimmered and let the
   sky's haze show through the far ground.
-- The moving map's credit line starts with the tile memory in use, for
-  example "219/600 MB", since that is the only read-out you can see in the
-  headset.
+- Google's name and the copyright line it sends stay on show in the headset
+  on the moving map: the name by itself in letters that can be read from the
+  seat, the line under it (`src/credit.ts`). It was one line 13 pixels high.
+  With the map off (`?map=0`) it is on a small plate where the map would be;
+  it used to be nowhere. It is the name in plain lettering, not Google's logo.
+  Beside the name is the tile memory in use, for example "219/600 MB", since
+  that is the only read-out you can see in the headset.
 - A headset has little memory to spare, and running out crashes its browser.
   So there, with Google's ground chosen, the sim's own photos are loaded at
   half size (they are only wanted for the moving map) and let go once
@@ -886,10 +1234,30 @@ into VR.
   stays blurred, with coarse ground that is metres out in height. If it does
   fill, the read-out says "MEMORY FULL" and so does the credit line on the
   moving map.
-- Wind turbines, aircraft on show, and the trees and buildings that stay are
-  stood on Google's ground, which sits a metre or two off the sim's here and
-  there. A rough reading places them at first; the first reading from fine
-  tiles settles each for good.
+- Wind turbines and aircraft on show are stood on Google's ground, which
+  sits a metre or two off the sim's here and there. A rough reading places
+  them at first; the first reading from fine tiles settles each for good.
+- The buildings and trees that stay are stood on Google's ground as it is
+  drawn now, each building by itself (`keepLevel` in `src/landscape.ts`).
+  Google's ground is not one surface: a coarse tile lies metres off the
+  fine one it stands in for (15 m, measured west of Oxenhope), and with a
+  headset's tile memory full the coarse ones come back as you fly on. A
+  square used to be moved as one piece, by the finest tiles ever seen
+  there, and kept: its buildings hung in the air once the fine ground had
+  gone. Now when a tile comes into view everything standing on it is
+  sounded again at once, one each frame, nearest first; and a slow round of
+  ten a second (twenty on the page) catches the rest. A square of trees
+  still moves as one, by the middle of five of its trees. Tried on the Mac
+  with the tile memory squeezed to 350 MB at forty frames a second: flying
+  out from Oxenhope, of 364 buildings within a kilometre ten stood more
+  than 1.5 m high and one as far low, the worst 2.2 m out; before, half of
+  them were out by up to 15 m.
+- Where Google's ground has a wind turbine's mast in it, the sim's turbine
+  is moved onto it and made as tall (`findMast` in `src/googleMatch.ts`).
+  The map has the turbine a few metres from where Google's stands (3.8 m at
+  the quarry north of Oxenhope), which showed as two masts side by side,
+  one with blades. The ground is sounded on a 2 m grid 16 m each way round
+  each turbine within a mile, once it stands on a tile under 100 m across.
 - Fences, walls, hedges and windsocks placed on the map page are stood on
   Google's ground too, each metre or so of fence by itself, a few places a
   frame. (They were left on the sim's own heights at first, and floated up to

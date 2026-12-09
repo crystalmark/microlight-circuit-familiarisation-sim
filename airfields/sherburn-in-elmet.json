@@ -1,0 +1,354 @@
+{
+  "id": "sherburn-in-elmet",
+  "name": "Sherburn-in-Elmet",
+  "lat": 53.78417,
+  "lon": -1.21778,
+  "runways": [
+    {
+      "name": "10/28",
+      "widthM": 18,
+      "surface": "hard",
+      "confirmed": false,
+      "endsBng": [
+        [
+          451240.4,
+          432364.8
+        ],
+        [
+          452049.1,
+          432183.9
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "10": "right",
+          "28": "left"
+        }
+      }
+    },
+    {
+      "name": "10G/28G",
+      "widthM": 21,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          451288.1,
+          432432.9
+        ],
+        [
+          451895.1,
+          432297.1
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "10G": "right",
+          "28G": "left"
+        }
+      }
+    },
+    {
+      "name": "06/24",
+      "widthM": 21,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          451269.6,
+          432498.9
+        ],
+        [
+          451922.5,
+          432909.8
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "06": "right",
+          "24": "left"
+        }
+      }
+    },
+    {
+      "name": "01/19",
+      "widthM": 21,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          451893.8,
+          432277.7
+        ],
+        [
+          451968.9,
+          432853.6
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "01": "right",
+          "19": "left"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      452029.6,
+      432188.3
+    ],
+    "heading": 283
+  },
+  "windsocks": [
+    {
+      "bng": [
+        451855.0,
+        432789.4
+      ],
+      "heightM": 6
+    }
+  ],
+  "barriers": [],
+  "elevationFt": 26,
+  "overheadJoinFt": 2000,
+  "patterns": [
+    {
+      "runway": "01",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          452140,
+          434162
+        ],
+        [
+          453963,
+          433995
+        ],
+        [
+          453640,
+          430507
+        ],
+        [
+          451693,
+          430734
+        ]
+      ]
+    },
+    {
+      "runway": "19",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          451693,
+          430734
+        ],
+        [
+          453640,
+          430507
+        ],
+        [
+          453963,
+          433995
+        ],
+        [
+          452140,
+          434162
+        ]
+      ]
+    },
+    {
+      "runway": "06",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          452996,
+          433585
+        ],
+        [
+          454324,
+          431577
+        ],
+        [
+          451521,
+          429821
+        ],
+        [
+          450279,
+          431876
+        ]
+      ]
+    },
+    {
+      "runway": "24",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          450279,
+          431876
+        ],
+        [
+          451521,
+          429821
+        ],
+        [
+          454324,
+          431577
+        ],
+        [
+          452996,
+          433585
+        ]
+      ]
+    },
+    {
+      "runway": "10",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          453547,
+          431849
+        ],
+        [
+          453269,
+          430036
+        ],
+        [
+          448574,
+          430849
+        ],
+        [
+          448769,
+          432207
+        ],
+        [
+          450323,
+          432570
+        ]
+      ]
+    },
+    {
+      "runway": "28",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          450316,
+          432572
+        ],
+        [
+          448794,
+          432227
+        ],
+        [
+          448569,
+          430891
+        ],
+        [
+          453141,
+          430001
+        ],
+        [
+          453518,
+          431855
+        ]
+      ]
+    }
+  ],
+  "radio": {
+    "station": "Sherburn Radio",
+    "frequency": "122.610"
+  },
+  "avoidAreas": [
+    {
+      "name": "Sherburn-in-Elmet",
+      "pointsBng": [
+        [
+          449500,
+          433600
+        ]
+      ],
+      "radiusM": 950
+    },
+    {
+      "name": "South Milford",
+      "pointsBng": [
+        [
+          449580,
+          431570
+        ]
+      ],
+      "radiusM": 700
+    },
+    {
+      "name": "Lumby",
+      "pointsBng": [
+        [
+          448658,
+          430410
+        ]
+      ],
+      "radiusM": 300
+    },
+    {
+      "name": "Monk Fryston",
+      "pointsBng": [
+        [
+          450700,
+          429742
+        ]
+      ],
+      "radiusM": 500
+    },
+    {
+      "name": "Hambleton",
+      "pointsBng": [
+        [
+          454600,
+          430700
+        ],
+        [
+          455500,
+          430850
+        ]
+      ],
+      "radiusM": 400
+    },
+    {
+      "name": "Little Fenton",
+      "pointsBng": [
+        [
+          452186,
+          435095
+        ]
+      ],
+      "radiusM": 250
+    },
+    {
+      "name": "Biggin",
+      "pointsBng": [
+        [
+          454424,
+          434957
+        ]
+      ],
+      "radiusM": 250
+    }
+  ],
+  "runwaySource": "UK AIP, AD 2 EGCJ (effective 26 Nov 2026), read on 3 Dec 2026: 10/28 macadam 828 x 18 m, 10G/28G grass 622 x 21 m, 06/24 grass 771 x 21 m, 01/19 grass 581 x 21 m. Each runway is laid between the AIP's threshold positions, carried on by the published displacement (28 by 217 m, 06 by 75 m, 24 by 48 m, 01 and 19 by 28 m each), which gives the published lengths to the metre and agrees with OpenStreetMap within about 5 m. The sim does not mark displaced thresholds: landing distance on 10/28 is 612 m. The two 10/28 runways are not used at the same time.",
+  "proceduresSource": "UK AIP AD 2 EGCJ (26 Nov 2026) and Sherburn Aero Club's arrival, departure and circuit documents (\"Revision (28 Circuit Change) Issued 17 August 2020\", sherburnaeroclub.com), found by web research on 3 Dec 2026. Fixed-wing circuits at 1,000 ft: 01, 06 and 10 right-hand, 19, 24 and 28 left-hand, the grass 10/28 the same as the tarmac. Standard overhead join at 2,000 ft, descending on the dead side; first call within 5 nm. Flexwing microlights are welcome but must have radio; no separate microlight circuit is published. No backtracking on the runway in use. Leave through the circuit at 1,000 ft, clear of the dead side: on runway heading, by an extended crosswind, or from the end of downwind. The zone is cut off to the north, where Leeds East (Church Fenton, Fenton Radio 120.710) adjoins: stay clear of it arriving and leaving. Power lines on pylons run east-west 258 m south of the 01 threshold; a mast 111 ft high stands about 830 m east of the 28 threshold, left of the approach; road traffic crosses close to the 19 and 24 thresholds. Burn gliding site is about 5 nm south-east, winch launching to 3,000 ft. The club says prior permission is not mandatory. It also warns that SkyDemon, Pooleys and AFE circuit diagrams may be wrong.",
+  "patternsSource": "The club's \"Circuit Patterns\" pages (17 August 2020), which draw each noise-abatement circuit on a map: 01/19 east of the field, keeping south of Little Fenton and Biggin, west of the north-south railway and north of the A63; 06/24 to the south-east, north of the A63 and clear of Monk Fryston; 10/28 to the south, out to the A162 on the runway line and round between South Milford and Lumby, with base at the A63 west of Hambleton. Each map was fitted by the two railway stations marked on it (Sherburn-in-Elmet and South Milford) and the corners read off; the maps for 10 and 28, drawn separately, agree within about 50 m. The first and last corner of each circuit are moved onto the runway's own line. Good to perhaps 80 m; the club's written landmarks come first.",
+  "avoid": "Aircraft must not overfly Sherburn-in-Elmet, South Milford, Lumby, Monk Fryston or Hambleton (UK AIP). The club also marks Little Fenton and Biggin. Stay clear of the Leeds East zone to the north.",
+  "avoidSource": "UK AIP AD 2.21 names the five villages; the club's noise map adds Little Fenton and Biggin. Positions and sizes are from OpenStreetMap and are rough circles, not the villages' true outlines.",
+  "radioSource": "UK AIP AD 2 EGCJ: Sherburn Radio, 122.610, air/ground.",
+  "windsocksSource": "One windsock, in the field south-east of the painted 24 on runway 06/24. The club's own short film (\"Come fly with us\", on YouTube) shows an orange windsock standing there, beyond the cultivated strip beside the runway; it is placed at a pale object with wheel tracks round it at that spot on the aerial photo, so it should be good to a few metres if that is the mast. Height assumed. The film shows no other windsock, though an airfield this size will have more."
+}

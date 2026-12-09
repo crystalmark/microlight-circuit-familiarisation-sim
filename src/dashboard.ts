@@ -191,7 +191,7 @@ function paintVerticalSpeed(c: Ctx) {
   text(c, 'DN', X(VSI.x - 2.3), Y(VSI.y + 0.85), 0.36, '#e8e8e8', 500)
 }
 
-function paintAltimeter(c: Ctx) {
+function paintAltimeter(c: Ctx, setting: string, hPa: string) {
   dialFace(c, ALT)
   for (let i = 0; i < 50; i++) {
     const major = i % 5 === 0
@@ -203,7 +203,9 @@ function paintAltimeter(c: Ctx) {
   // the little window showing the pressure setting
   c.fillStyle = '#e9e6dc'
   c.fillRect(X(ALT.x + 1.75), Y(ALT.y - 0.45), px(1.25), px(0.9))
-  text(c, '1013', X(ALT.x + 2.37), Y(ALT.y) + 1, 0.46, '#111', 700)
+  text(c, hPa, X(ALT.x + 2.37), Y(ALT.y) + 1, 0.46, '#111', 700)
+  // which setting that is, since the figure alone does not say: QFE reads height above the airfield, QNH above the sea
+  text(c, setting, X(ALT.x + 2.37), Y(ALT.y - 0.85), 0.34, '#ffe9a8', 700)
   // its setting knob, bottom left
   c.beginPath()
   c.arc(X(ALT.x - 3.1), Y(ALT.y + 3.3), px(0.55), 0, Math.PI * 2)
@@ -420,7 +422,7 @@ function paintRadio(c: Ctx) {
   text(c, 'VHF AIR BAND TRANSCEIVER', X(r.x), Y(r.y + 5.6), 0.26, '#8b9096', 600)
 }
 
-function paintPanel(registration: string): HTMLCanvasElement {
+function paintPanel(registration: string, setting = 'QNH', hPa = '1013'): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH_CM * PX
   canvas.height = HEIGHT_CM * PX
@@ -451,7 +453,7 @@ function paintPanel(registration: string): HTMLCanvasElement {
   paintSwitchesAndLabels(c, registration)
   paintAirspeed(c)
   paintVerticalSpeed(c)
-  paintAltimeter(c)
+  paintAltimeter(c, setting, hPa)
   paintSmall(c, FUEL, [[0, '0'], [0.5, '½'], [1, '1/1']], 0, 1, 62, [], ['FUEL'])
   paintSmall(c, OIL_PRESSURE, [[0, '0'], [2, '2'], [4, '4'], [6, '6'], [8, '8'], [10, '10']], 0, 10, 105, [[2, 5, '#2fbf5b'], [7, 10, '#e23b2e']], ['OIL', 'PRESSURE'])
   paintSmall(c, COOLANT, [[50, '50'], [100, '100'], [150, '150']], 50, 150, 75, [[60, 115, '#2fbf5b'], [120, 150, '#e23b2e']], ['COOLANT', 'TEMP'])
@@ -509,10 +511,26 @@ export class Dashboard {
 
   /** The registration on the panel's placard: repaints the panel. */
   setRegistration(registration: string) {
-    this.panel.image = paintPanel(registration)
-    this.panel.needsUpdate = true
     this.callsign = registration
+    this.repaint()
     this.drawPlaque()
+  }
+
+  /**
+   * What the altimeter is set to. `datumM` is the height its zero is at, in the sim's metres:
+   * the airfield's elevation on QFE, so the hands read height above the airfield, and the sea
+   * on QNH. `hPa` is the figure for its little window.
+   */
+  setAltimeter(setting: 'QFE' | 'QNH', datumM: number, hPa: number) {
+    this.altimeter = { setting, datumM, hPa: String(Math.round(hPa)) }
+    this.repaint()
+  }
+
+  private altimeter = { setting: 'QNH', datumM: 0, hPa: '1013' }
+
+  private repaint() {
+    this.panel.image = paintPanel(this.callsign, this.altimeter.setting, this.altimeter.hPa)
+    this.panel.needsUpdate = true
   }
 
   /** How full the tank is, 0 (empty) to 1 (full), for the fuel gauge. */
@@ -596,7 +614,7 @@ export class Dashboard {
 
   update(dt: number, model: FlightModel, controls: Controls) {
     const turn = (name: string, deg: number) => (this.hands[name].rotation.z = -rad(deg))
-    const feet = model.u * FT
+    const feet = (model.u - this.altimeter.datumM) * FT
     turn('airspeed', asiAngle(model.ias * MPH))
     turn('climb', vsiAngle(model.climb * FPM))
     turn('hundreds', (feet / 1000) * 360)

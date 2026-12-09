@@ -1,0 +1,37 @@
+{
+  "id": "hoghton",
+  "name": "Hoghton (Higher Barn Farm)",
+  "lat": 53.74503,
+  "lon": -2.60628,
+  "runways": [
+    {
+      "name": "08/26",
+      "widthM": 15,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          359887.9,
+          427746.0
+        ],
+        [
+          360337.4,
+          427850.8
+        ]
+      ]
+    }
+  ],
+  "start": {
+    "bng": [
+      360317.9,
+      427846.3
+    ],
+    "heading": 257
+  },
+  "windsocks": [],
+  "barriers": [],
+  "proceduresSource": "Found by web research on 3 Dec 2026; very little is published. The strip is the one also called Higher Barn Farm, in the grounds of Beeston Manor on Quaker Brook Lane, north-west of Hoghton village (UK Airfield Guide, the LAAS airfield guide of 2017 and OpenStreetMap agree on the place within about 120 m). One grass runway, given as 07/25 and 460 m by UK Airfield Guide and as 08/26 and 425 m by SkyDemon; the sim's runway is OpenStreetMap's, 462 m long and lying 077/257 true, named 08/26, not checked on the ground. Terrain models put the east end about 14 m higher than the west end, a slope of about 3 per cent up towards the east (worked out, not published). No circuit direction or height, joining rule, radio frequency, permission arrangement or noise guidance was found anywhere, so the sim's circuits are the assumed left-hand at 1,000 ft and the radio is the default SafetyCom, 135.480; neither is the airfield's own. It is a private strip: ask before going. Beeston Manor's buildings are just beyond the east end; two helicopter pads lie south of the east end; a minor power line runs about 640 m to the north-north-east. Blackpool Airport's visiting-pilot page lists Hoghton as a microlight site and asks pilots to contact Warton on 129.530 and stay outside Warton's zones.",
+  "avoid": "Nothing is published. Beeston Manor (a wedding venue) is just beyond the east end of the runway; Coupe Green is 0.9 km west-south-west and Hoghton village 1.1 km south-east.",
+  "elevationFt": 207,
+  "plateSource": "The owner's SkyDemon plate for Hoghton (3 Dec 2026): runway 08/26, grass, 425 x 15 m; 207 ft. It gives no circuits, joining rule or radio frequency. The sim's strip is OpenStreetMap's, 462 m; which end the published 425 m stops short of is not known, so it is left as it is."
+}

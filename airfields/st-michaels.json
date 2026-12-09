@@ -5,8 +5,8 @@
   "lon": -2.79223,
   "runways": [
     {
-      "name": "18/36",
-      "widthM": 15,
+      "name": "17/35",
+      "widthM": 14,
       "confirmed": false,
       "endsBng": [
         [
@@ -18,11 +18,18 @@
           439481.4
         ]
       ],
-      "surface": "short-grass"
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "17": "left",
+          "35": "right"
+        }
+      }
     },
     {
-      "name": "04/22",
-      "widthM": 15,
+      "name": "03/21",
+      "widthM": 10,
       "confirmed": false,
       "endsBng": [
         [
@@ -34,11 +41,18 @@
           440115.9
         ]
       ],
-      "surface": "short-grass"
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "03": "right",
+          "21": "left"
+        }
+      }
     },
     {
-      "name": "15/33",
-      "widthM": 15,
+      "name": "13/31",
+      "widthM": 10,
       "confirmed": false,
       "endsBng": [
         [
@@ -50,7 +64,14 @@
           439649.3
         ]
       ],
-      "surface": "short-grass"
+      "surface": "short-grass",
+      "circuit": {
+        "heightFt": 500,
+        "hand": {
+          "13": "left",
+          "31": "right"
+        }
+      }
     }
   ],
   "start": {
@@ -62,10 +83,268 @@
   },
   "windsocks": [],
   "barriers": [],
-  "proceduresSource": "Cross-checked on 27 Nov 2026: nothing found on circuits. UK Airfield Guide lists the strips in 2018 as 02/20 (415), 17/35 (470) and 13/31 (340), where the sim calls them 04/22, 18/36 and 15/33; the sim's 15/33 lies 134/314, so 13/31 is probably its right name.",
   "radio": {
     "station": "St Michaels Traffic",
     "frequency": "135.480"
   },
-  "radioSource": "SafetyCom confirmed by the owner, 28 Nov 2026."
+  "radioSource": "SafetyCom confirmed by the owner, 28 Nov 2026, and stated in the operator's briefing (November 2026): blind calls to \"St Michaels Traffic\" on 135.480; radio not essential.",
+  "elevationFt": 16,
+  "overheadJoinFt": 1500,
+  "deadsideMaxM": 450,
+  "patterns": [
+    {
+      "runway": "17",
+      "hand": "left",
+      "heightFt": 500,
+      "cornersBng": [
+        [
+          348035,
+          438642
+        ],
+        [
+          348866,
+          438913
+        ],
+        [
+          349130,
+          440572
+        ],
+        [
+          348595,
+          440707
+        ],
+        [
+          347748,
+          440629
+        ]
+      ]
+    },
+    {
+      "runway": "35",
+      "hand": "right",
+      "heightFt": 500,
+      "cornersBng": [
+        [
+          347748,
+          440629
+        ],
+        [
+          348595,
+          440707
+        ],
+        [
+          349130,
+          440572
+        ],
+        [
+          348866,
+          438913
+        ],
+        [
+          348035,
+          438642
+        ]
+      ]
+    },
+    {
+      "runway": "31",
+      "hand": "right",
+      "heightFt": 500,
+      "cornersBng": [
+        [
+          347262,
+          440393
+        ],
+        [
+          348123,
+          440781
+        ],
+        [
+          349112,
+          440566
+        ],
+        [
+          348873,
+          438918
+        ]
+      ]
+    },
+    {
+      "runway": "13",
+      "hand": "left",
+      "heightFt": 500,
+      "cornersBng": [
+        [
+          348873,
+          438918
+        ],
+        [
+          349112,
+          440566
+        ],
+        [
+          348123,
+          440781
+        ],
+        [
+          347262,
+          440393
+        ]
+      ]
+    },
+    {
+      "runway": "03",
+      "hand": "right",
+      "heightFt": 500,
+      "cornersBng": [
+        [
+          348309,
+          440768
+        ],
+        [
+          349118,
+          440567
+        ],
+        [
+          348913,
+          438936
+        ],
+        [
+          347859,
+          438626
+        ],
+        [
+          347675,
+          439387
+        ]
+      ]
+    },
+    {
+      "runway": "21",
+      "hand": "left",
+      "heightFt": 500,
+      "cornersBng": [
+        [
+          347675,
+          439387
+        ],
+        [
+          347859,
+          438626
+        ],
+        [
+          348913,
+          438936
+        ],
+        [
+          349118,
+          440567
+        ],
+        [
+          348309,
+          440768
+        ]
+      ]
+    }
+  ],
+  "avoidAreas": [
+    {
+      "name": "Farm north of the field, by Yoad Pool",
+      "pointsBng": [
+        [
+          348055,
+          441369
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm north-north-east of the field",
+      "pointsBng": [
+        [
+          348482,
+          441455
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm north-east of the field",
+      "pointsBng": [
+        [
+          348841,
+          441232
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm further north-east",
+      "pointsBng": [
+        [
+          349483,
+          440992
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm west-north-west of the field",
+      "pointsBng": [
+        [
+          347048,
+          440417
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm west of the field",
+      "pointsBng": [
+        [
+          347087,
+          439936
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm east-south-east of the field",
+      "pointsBng": [
+        [
+          349318,
+          439092
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Farm south-south-east of the field",
+      "pointsBng": [
+        [
+          348533,
+          438046
+        ]
+      ],
+      "radiusM": 125
+    },
+    {
+      "name": "Row of houses along the lane to the west and south-west",
+      "pointsBng": [
+        [
+          347273,
+          439620
+        ],
+        [
+          347529,
+          438283
+        ]
+      ],
+      "radiusM": 135
+    }
+  ],
+  "proceduresSource": "The operator's airfield briefing (Let's Fly Microlights, letsflymicrolights.com/ppr, \"Updated November 2026\"), found by web research on 3 Dec 2026: runways 17/35 (450 m landing distance, 14 m wide), 13/31 (365 m, 10 m) and 03/21 (411 m, 10 m), all grass; circuits at 500 ft, all east of the field: 35, 31 and 03 right-hand, 17, 13 and 21 left-hand; standard overhead join at 1,500 ft, descending on the dead side (west) to 500 ft, in place from November 2026; no overtaking in the circuit; first visits and winter visits need permission first. Take off only from the marked runways. The New Draught bank is about 13 ft higher than the field: care landing on 03, 13 and 17. On final for 21 the road is higher than the field, with traffic and trees. 03 has a dog-leg final: keep the power lines on your left. Windsocks stand at the north-east and south-west corners (not placed in the sim: where exactly is not known). The runways in the sim are OpenStreetMap's, renamed to the operator's numbers; they are 447, 329 and 441 m long there and have not been checked on the ground.",
+  "patternsSource": "The operator's circuit diagram for each runway, in the same briefing. Each is drawn on an aerial photo; the photo was fitted to the sim's own (about 100 matching points each, 5.8 m a pixel) and the corners read off it, good to about 30 m. The dead-side descent is drawn as a box about 450 m out to the west.",
+  "avoidSource": "The operator's \"Circuit patterns St Michaels\" diagram, which marks sensitive sites as red patches without naming them. Fitted to the sim's photo on only a few matching points, so each is good to perhaps 50 m; the names are descriptions, not the operator's.",
+  "avoid": "Do not overfly the sensitive sites the operator marks: farms to the north and north-east, two to the west, a row of houses along the lane to the west and south-west, and farms to the east-south-east and south-south-east. Warton listening squawk 3660 on 129.530; Blackpool Approach 119.955."
 }

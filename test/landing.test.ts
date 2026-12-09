@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { QUIK_R } from '../src/sim/aircraft.ts'
 import { FlightModel, type Touchdown, type World } from '../src/sim/flightModel.ts'
-import { gradeLanding, spotOn } from '../src/sim/landing.ts'
+import { gradeLanding, rollOut, spotOn } from '../src/sim/landing.ts'
 
 const MPH = 2.23694
 const FPM = 196.85
@@ -147,4 +147,53 @@ test('the drawn runway: a strip of small squares over a grass or hard runway, no
   assert.ok(at.count > 300 && at.count < 1200)
   assert.ok(highest - 100 > 0.03 && highest - 100 < 0.15, 'just clear of the ground')
   assert.equal(buildRunwaySurface({ name: '09/27', widthM: 30, ends: [[0, 0], [600, 0]], confirmed: true, surface: 'sand' }, () => 0, footingAt), null)
+})
+
+test('where runways cross, it is the one the aircraft was going along', () => {
+  // a second runway, 11/29, crossing the first 40 m in from its east end; listed first, as Oxenhope's is
+  const crossing = { name: '11/29', widthM: 15, ends: [[190, 150], [470, -90]] as [[number, number], [number, number]] }
+  // heading west along 09/27, touching down where the two overlap
+  const t = down({ e: 356, n: 2 })
+  assert.equal(spotOn(t, [crossing, runway])!.number, '27')
+  assert.equal(spotOn(t, [runway, crossing])!.number, '27')
+  // and heading along the other one at the same place, it is the other one
+  const along29 = down({ e: 356, n: 2, heading: Math.atan2(190 - 470, 150 + 90) + 2 * Math.PI })
+  assert.equal(spotOn(along29, [runway, crossing])!.number, '29')
+  // crabbed into a crosswind, it goes by the way it was travelling, not the way the nose pointed
+  const crabbed = down({ e: 356, n: 2, heading: (250 * Math.PI) / 180, groundMs: 17, driftMs: 17 * Math.tan((20 * Math.PI) / 180) })
+  assert.equal(spotOn(crabbed, [crossing, runway])!.number, '27')
+})
+
+test('coming down before the runway is called short of it, and comes first', () => {
+  // heading west for 27, whose start is the east end at 400: 25 m and 120 m before it
+  for (const short of [25, 120]) {
+    const t = down({ e: 400 + short })
+    const spot = spotOn(t, [runway])!
+    assert.equal(spot.number, '27')
+    assert.ok(Math.abs(spot.alongM + short) < 1e-6)
+    const report = gradeLanding(t, QUIK_R, spot)
+    assert.equal(report.remarks[0], `${short} m short of the runway`)
+    assert.match(report.lines[1], new RegExp(`${short} m short of runway 27`))
+  }
+  // 200 m out is a field, and so is 100 m out when not heading for the runway
+  assert.equal(spotOn(down({ e: 600 }), [runway]), null)
+  assert.equal(spotOn(down({ e: 500, heading: (200 * Math.PI) / 180 }), [runway]), null)
+})
+
+test('a wind from behind is remarked on', () => {
+  const spot = spotOn(down({}), [runway])
+  // 45 mph through the air and 55 over the ground: about 9 kt behind
+  const report = gradeLanding(down({ airMs: 45 / MPH, groundMs: 55 / MPH }), QUIK_R, spot)
+  assert.ok(report.remarks.some((r) => /^downwind: about 9 kt of wind behind you/.test(r)), report.remarks.join('; '))
+  // into wind, or with a knot or two behind, nothing is said
+  assert.deepEqual(gradeLanding(down({ airMs: 45 / MPH, groundMs: 46 / MPH }), QUIK_R, spot).remarks, [])
+})
+
+test('the roll-out is followed along the runway landed on', () => {
+  const spot = spotOn(down({ e: 300 }), [runway])!
+  // still on it, 250 m in with 150 m left
+  assert.deepEqual(rollOut(spot, 150, 0), { alongM: 250, leftM: 150, off: null })
+  // off the far (west) end, and off the side
+  assert.equal(rollOut(spot, -5, 0).off, 'end')
+  assert.equal(rollOut(spot, 100, 12).off, 'side')
 })

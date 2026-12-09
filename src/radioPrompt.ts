@@ -1,4 +1,4 @@
-import { legName, nearestOnPath, type CircuitPoint, type GuidanceKind, type Leg } from './circuit.ts'
+import { legName, LegTracker, type CircuitPoint, type GuidanceKind, type Leg } from './circuit.ts'
 import type { Calls } from './radio.ts'
 
 // Which radio call is due, for the plaque beside the radio. It follows the guidance drawn in
@@ -54,6 +54,8 @@ export class RadioPrompter {
   private flown = false
   /** How far it was from the circle over the airfield last time, to catch the moment of coming within range. */
   private lastRun = 0
+  /** Which leg is being flown: by where the aircraft is and which way it is going. */
+  private readonly tracker = new LegTracker()
 
   /** The guidance to follow, or none. Changing it starts the prompts afresh, but not the flight. */
   setGuidance(guidance: PromptGuidance | null) {
@@ -61,6 +63,7 @@ export class RadioPrompter {
     this.due = null
     this.leg = null
     this.lastRun = 0
+    this.tracker.reset()
   }
 
   /** Back on the runway: nothing flown yet. */
@@ -69,6 +72,7 @@ export class RadioPrompter {
     this.leg = null
     this.flown = false
     this.lastRun = 0
+    this.tracker.reset()
   }
 
   /** The call that is due now, or null if there is none (no guidance, or its calls are off). */
@@ -76,6 +80,7 @@ export class RadioPrompter {
     const g = this.guidance
     if (!g) return null
     if (this.due) this.due.age += dt
+    const leg = this.tracker.update(g.path, { e: at.e, n: at.n, aal: at.u - g.runwayHeight, onGround: at.onGround }, ON_LINE)
     if (at.onGround) {
       this.leg = null
       if (!this.flown) this.say('Before take-off', g.calls.departure)
@@ -86,8 +91,6 @@ export class RadioPrompter {
       }
     } else {
       this.flown = true
-      const near = nearestOnPath(g.path, at.e, at.n, at.u - g.runwayHeight)
-      const leg = near && near.distance < ON_LINE ? near.point.leg : null
       if (leg && leg !== this.leg) {
         const call = g.calls.legs[leg]
         if (call) this.say(legName(leg), call)

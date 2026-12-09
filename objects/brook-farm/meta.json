@@ -1,0 +1,15 @@
+{
+ "id": "brook-farm",
+ "centreBng": [
+  340992.0,
+  444928.0
+ ],
+ "trees": 7737,
+ "buildings": 789,
+ "turbines": 4,
+ "aircraft": 0,
+ "sources": [
+  "Environment Agency LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

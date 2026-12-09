@@ -1,0 +1,15 @@
+{
+ "id": "balado",
+ "centreBng": [
+  309760.0,
+  703488.0
+ ],
+ "trees": 16189,
+ "buildings": 1911,
+ "turbines": 6,
+ "aircraft": 0,
+ "sources": [
+  "Scottish Government LIDAR, Open Government Licence v3.0",
+  "OpenStreetMap, Open Database Licence, (c) OpenStreetMap contributors"
+ ]
+}

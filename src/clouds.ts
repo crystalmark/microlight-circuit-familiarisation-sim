@@ -80,7 +80,7 @@ export class Clouds {
   private level = 300
   private readonly places: THREE.InstancedBufferAttribute
   private readonly shapes: THREE.InstancedBufferAttribute
-  private readonly uniforms = { blotches: { value: blotches() }, colour: { value: CLOUD }, reach: { value: FIELD / 2 } }
+  private readonly uniforms = { blotches: { value: blotches() }, colour: { value: CLOUD }, reach: { value: FIELD / 2 }, eye: { value: new THREE.Vector3() } }
 
   constructor() {
     const geometry = new THREE.InstancedBufferGeometry()
@@ -101,20 +101,31 @@ export class Clouds {
         attribute vec3 place;
         attribute vec3 shape;   // half width, half height, and a number of its own
         uniform float reach;
+        uniform vec3 eye;
         varying vec2 across;
         varying float own;
         varying float thin;
         void main() {
           across = position.xy;
           own = shape.z;
-          // each puff is a flat card turned to face the eye
+          // Each puff is a flat card turned to face the eye: to face where the eye is, with
+          // its top edge level in the world. (It used to be turned to face the way the eye
+          // was looking, top edge along the top of the picture. On a screen that looks the
+          // same. In a headset every cloud tipped over as the head tilted or the aircraft
+          // banked, and each eye, looking a slightly different way, had the cards turned
+          // differently.)
+          vec3 toEye = eye - place;
+          float level = length(toEye.xz);
+          vec3 look = toEye / max(length(toEye), 0.001);
+          vec3 right = level > 0.001 ? vec3(toEye.z, 0.0, -toEye.x) / level : vec3(1.0, 0.0, 0.0);
+          vec3 up = cross(look, right);
+          vec3 corner = place + right * (position.x * shape.x) + up * (position.y * shape.y);
           vec4 middle = viewMatrix * vec4(place, 1.0);
           float away = length(middle.xyz);
           // gone at the edge of the field, where clouds come and go, and thinned right down
           // close to: from inside, the whiting-out of the view does the work
           thin = (1.0 - smoothstep(reach * 0.72, reach * 0.98, length(place.xz - cameraPosition.xz))) * smoothstep(shape.x * 0.35, shape.x * 1.6, away);
-          middle.xy += position.xy * shape.xy;
-          gl_Position = projectionMatrix * middle;
+          gl_Position = projectionMatrix * viewMatrix * vec4(corner, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D blotches;
@@ -184,6 +195,7 @@ export class Clouds {
    */
   update(dt: number, wind: { e: number; n: number }, eye: THREE.Vector3) {
     if (!this.puffs.length) return
+    this.uniforms.eye.value.copy(eye)
     this.drift.x += wind.e * dt
     this.drift.y -= wind.n * dt
     let thickest = 0

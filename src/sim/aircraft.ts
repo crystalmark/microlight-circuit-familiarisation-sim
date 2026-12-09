@@ -191,6 +191,7 @@ export const QUIK_R: AircraftSpec = {
   // held down with half the bar's travel, 15 kt across is manageable. 15 kt is taken as the
   // QuikR's crosswind limit: a figure from memory of the handbook, to be checked.
   crosswindHoldMs2: 140,
+  crosswindFullMs: 17,
   groundTiltMaxRad: 0.26,
   // About 34 mph of air over the wing, which is nearly flying speed: a tip down slower than
   // that is a taxying mishap, not the end of the run. It was 22 mph, and a drive across

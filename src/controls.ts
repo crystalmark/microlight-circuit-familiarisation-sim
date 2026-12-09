@@ -13,6 +13,8 @@ import type { Controls } from './sim/flightModel'
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 const slew = (x: number, target: number, rate: number, dt: number) => x + clamp(target - x, -rate * dt, rate * dt)
 const UP = new THREE.Vector3(0, 1, 0)
+/** How long A or X is held down for a screenshot, milliseconds. Let go sooner, it recentres the view. */
+const SHOT_HOLD_MS = 700
 
 export class Input {
   readonly out: Controls = { pitch: 0, roll: 0, throttle: 0, steer: 0, brake: 0 }
@@ -27,6 +29,10 @@ export class Input {
   circuitRequested = false
   /** Set for one frame to change between the circuit and the overhead join. */
   joinRequested = false
+  /** Set when the pilot asks for a screenshot: K, or A or X held down in the headset. Cleared by whoever takes it. */
+  shotRequested = false
+  /** When A or X went down on each hand, milliseconds; -1 once holding it has taken a screenshot. */
+  private readonly aDown = new Map<string, number>()
   /** True while the headset's controllers are in charge of the bar (held or let go). */
   usingControllers = false
   /** True while at least one hand is holding the bar. */
@@ -68,6 +74,7 @@ export class Input {
       if (e.code === 'KeyF') this.finalRequested = true
       if (e.code === 'KeyC') this.circuitRequested = true
       if (e.code === 'KeyJ') this.joinRequested = true
+      if (e.code === 'KeyK' && !e.repeat) this.shotRequested = true
       if (e.code === 'BracketRight' || e.code === 'Equal') this.zoomRequested = -1
       if (e.code === 'BracketLeft' || e.code === 'Minus') this.zoomRequested = 1
       if (e.code.startsWith('Arrow')) e.preventDefault()
@@ -128,7 +135,19 @@ export class Input {
           if (this.pressed('zoomIn', stickY < -0.7 && Math.abs(stickX) < 0.5)) this.zoomRequested = -1
           if (this.pressed('zoomOut', stickY > 0.7 && Math.abs(stickX) < 0.5)) this.zoomRequested = 1
         }
-        if (this.pressed(src.handedness + 'a', pad.buttons[4]?.pressed)) this.calibrate()
+        // A or X: a press recentres the view, as it is let go; held down for a moment, it takes a screenshot instead
+        const a = !!pad.buttons[4]?.pressed
+        const down = this.aDown.get(src.handedness)
+        if (a && down === undefined) {
+          this.aDown.set(src.handedness, performance.now())
+        } else if (a && down !== undefined && down >= 0 && performance.now() - down > SHOT_HOLD_MS) {
+          this.aDown.set(src.handedness, -1)
+          this.shotRequested = true
+          this.buzz(0.8)
+        } else if (!a && down !== undefined) {
+          this.aDown.delete(src.handedness)
+          if (down >= 0) this.calibrate()
+        }
         // B (right hand): back to the runway. Y (left hand): onto short final, to practise the landing.
         if (this.pressed(src.handedness + 'b', pad.buttons[5]?.pressed)) {
           if (src.handedness === 'left') this.finalRequested = true

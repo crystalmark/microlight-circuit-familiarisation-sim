@@ -1,0 +1,182 @@
+{
+  "id": "fife",
+  "name": "Fife (Glenrothes)",
+  "lat": 56.18352,
+  "lon": -3.21962,
+  "runways": [
+    {
+      "name": "06/24",
+      "widthM": 18,
+      "surface": "hard",
+      "confirmed": false,
+      "endsBng": [
+        [
+          324040.6,
+          699470.3
+        ],
+        [
+          324659.2,
+          699796.6
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "06": "right",
+          "24": "left"
+        }
+      }
+    },
+    {
+      "name": "06G/24G",
+      "widthM": 15,
+      "surface": "short-grass",
+      "confirmed": false,
+      "endsBng": [
+        [
+          324316.6,
+          699561.7
+        ],
+        [
+          324685.4,
+          699754.8
+        ]
+      ],
+      "circuit": {
+        "heightFt": 1000,
+        "hand": {
+          "06G": "right",
+          "24G": "left"
+        }
+      }
+    }
+  ],
+  "start": {
+    "bng": [
+      324641.5,
+      699787.3
+    ],
+    "heading": 242
+  },
+  "windsocks": [
+    {
+      "bng": [
+        324362.5,
+        699536.0
+      ],
+      "heightM": 5
+    },
+    {
+      "bng": [
+        324388.8,
+        699714.3
+      ],
+      "heightM": 5
+    }
+  ],
+  "barriers": [],
+  "elevationFt": 399,
+  "patterns": [
+    {
+      "runway": "06",
+      "hand": "right",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          325246,
+          700091
+        ],
+        [
+          325929,
+          699774
+        ],
+        [
+          326544,
+          698619
+        ],
+        [
+          322961,
+          696751
+        ],
+        [
+          322081,
+          698405
+        ]
+      ]
+    },
+    {
+      "runway": "24",
+      "hand": "left",
+      "heightFt": 1000,
+      "cornersBng": [
+        [
+          322081,
+          698405
+        ],
+        [
+          322961,
+          696751
+        ],
+        [
+          326544,
+          698619
+        ],
+        [
+          325929,
+          699774
+        ],
+        [
+          325246,
+          700091
+        ]
+      ]
+    }
+  ],
+  "radio": {
+    "station": "Fife Radio",
+    "frequency": "130.455"
+  },
+  "avoidAreas": [
+    {
+      "name": "Kinglassie",
+      "pointsBng": [
+        [
+          322612,
+          698427
+        ],
+        [
+          323640,
+          698803
+        ]
+      ],
+      "radiusM": 200
+    },
+    {
+      "name": "Housing beyond the 24 end, on the 06 climb-out (taken to be Caskieberran)",
+      "pointsBng": [
+        [
+          325816,
+          700320
+        ]
+      ],
+      "radiusM": 400
+    },
+    {
+      "name": "Glenrothes",
+      "pointsBng": [
+        [
+          327374,
+          700995
+        ]
+      ],
+      "radiusM": 1500
+    }
+  ],
+  "proceduresSource": "Found by web research on 3 Dec 2026. Fife is unlicensed and has no aerodrome entry in the UK AIP; the source is the airport's own airfield information page (fifeairport.com/airfieldinfofife, undated, footer 2021). Runway 06/24, 700 x 18 m asphalt, 399 ft; the sim's runway is OpenStreetMap's, 699 m. All circuits are to the south: 06 right-hand, 24 left-hand. Overhead join preferred, descending on the dead side, which is the north; if the circuit is busy, rejoin through the overhead. Leaving on 06, turn right after 300 ft onto about 120 degrees (the diagram shows 110); leaving on 24, carry on beyond Kinglassie and turn crosswind west of it. THE CIRCUIT HEIGHT AND THE OVERHEAD-JOIN HEIGHT ARE NOT GIVEN on that page: 1,000 ft is from a flight-sim club's sheet (not for real use) and is not confirmed, and the sim's join height is its usual 1,000 ft above the circuit. Permission is needed before going. The airfield closes during a parachute drop: no circuit traffic, engines off, and ask Fife Radio before starting. The drop zone is 1.5 nm round the airfield, surface to FL130, mostly at weekends and Friday evenings (UK AIP ENR 5.5). Portmoak gliding site is about 3.6 nm west, winch launching to 2,000 ft: keep clear. High ground to the north-west (1,713 ft). Wind turbines round the field. Edinburgh's controlled airspace (base 2,500 ft) begins about 4 nm south.",
+  "patternsSource": "The airport's two circuit diagrams (runway 06 right-hand, runway 24 left-hand), which draw one track flown opposite ways on an aerial photo: 060, 110 and 150 degrees after take-off on 06, downwind 240, base 330 west of Kinglassie; for 24 the same reversed, ending in a leg of 290 degrees over the golf course before lining up. The diagram was fitted to the map by the two ends of its drawn runway only (5.6 m a pixel), so the corners are good to perhaps 80 m.",
+  "avoid": "Do not overfly Kinglassie, Glenrothes, or the housing beyond the 24 end on the 06 climb-out. Keep clear of Portmoak gliding site, about 3.6 nm west. Parachuting over the airfield.",
+  "avoidSource": "The airport's airfield information page names Kinglassie, Glenrothes and \"the housing estate\" on the 06 climb-out, without positions. Kinglassie is placed from the airport's diagram and OpenStreetMap; the housing estate is not named and is taken to be Caskieberran; Glenrothes is a circle round the town centre. All three are rough.",
+  "radioSource": "The airport's airfield information page: Fife Radio, 130.455, air/ground, which may be unmanned (cover 0900-1700 at weekends): then make blind calls. The UK AIP gives the same frequency for the parachute site.",
+  "plateSource": "The owner's SkyDemon plate for Fife/Glenrothes (EGPJ, 4 Dec 2026): runway 06/24 asphalt 700 x 18 m, circuits 06 right-hand and 24 left-hand, Fife Radio 130.455, 399 ft, all as the airport's own page has them. It adds a grass runway, 06G/24G, 480 x 15 m, lying beside the asphalt on its south side from the southern taxiway to abreast the 24 numbers. The sim's grass runway is where the plate draws it, the drawing fitted to the map by the two ends of the asphalt (its scale then agrees with the plate's own scale bar to 1 part in 800). Drawn, it is 416 m long, not the 480 m of the table, and the photo shows mown grass there but no marked strip: which 480 m is meant is not known. The plate gives no circuit for the grass runway; it is taken to share the asphalt's (south of the field). It gives no circuit height and no joining height either, so 1,000 ft is still not confirmed.",
+  "windsocksSource": "Two windsocks, each seen on the aerial photo with its shadow. The one south of the runways, beside the southern taxiway, is the one the plate draws (the plate's symbol is about 15 m west of it). The one north of the asphalt, in a mown circle west of the helicopter pad, is on the photo only and may have gone. Heights assumed."
+}

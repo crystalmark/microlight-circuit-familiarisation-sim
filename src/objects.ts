@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildRunwaySurface } from './runwaySurface.ts'
 import type { BarrierKind, Pack } from './scenery'
-import { ROUGHEST_ACROSS } from './googleMatch.ts'
+import { CARRY_WITHIN, carriedOver, LIFT_LIMIT, standAt } from './googleMatch.ts'
 
 // Things that stand up from the ground near the airfield: windsocks, walls,
 // fences and hedges placed by hand on the map page. They give you something
@@ -17,30 +17,38 @@ export type Placed = Pick<Pack, 'windsocks' | 'barriers' | 'signs'> & { runways?
 
 /**
  * A place something stands, about a metre across. Everything built there shares it: the
- * sim's own ground height there, how far it has since been raised or lowered to meet another
- * surface, and the finest tile of that surface it has been read from.
+ * sim's own ground height there, and how far it has since been raised or lowered to meet
+ * another surface.
  */
 interface Footing {
   e: number
   n: number
   own: number
   lift: number
-  finest: number
   read: boolean
-  /** When it was last read, on the class's own clock. */
-  at: number
+  /** True when the other surface has changed here since it was read: it is read again before its turn. */
+  urgent: boolean
+  /**
+   * While it waits: how far off the neighbour was whose reading has been carried over to it
+   * (`carriedOver`), metres squared. Infinity when none has been.
+   */
+  from: number
 }
 
 const KT = 0.514444
-/** Once each place has been read, this many are read again each second, to pick up finer tiles. */
-const LATER_A_SECOND = 30
+/** Once each place has been read, this many are read again each second, in case a change was missed. */
+const LATER_A_SECOND = 10
 /**
- * A place read from a tile narrower than this is settled, metres: Google's tiles halve in
- * width from one level to the next, and close to they are 30 m across, now and then 15 m.
- * It is read again only after a long while, seconds, in case a finer one has come.
+ * Places where the other surface has just changed are read up to this many a frame, the
+ * nearest first, for no longer than this many milliseconds (a sounding takes a twentieth
+ * of a millisecond on a laptop and several times that in a headset; a long runway has two
+ * or three thousand places).
  */
-const SETTLED_ACROSS = 40
-const SETTLED_AGAIN_S = 300
+const URGENT_A_FRAME = 8
+const URGENT_MS = 0.8
+/** A windsock's pole is drawn no thinner to the eye than this (radians), or it cannot be seen from the circuit: the sock hangs in the air. */
+const POLE_SEEN = 0.0012
+const POLE_WIDTH = 0.085
 
 export class AirfieldObjects {
   readonly group = new THREE.Group()
@@ -49,6 +57,8 @@ export class AirfieldObjects {
   /** Where everything stands, and for walls and fences which footing each corner of the mesh belongs to. */
   private footings: Footing[] = []
   private sockFootings: Footing[] = []
+  /** How many footings, the first ones, are a windsock's or a sign's. */
+  private singles = 0
   /** Signs, each with the footing it stands on. */
   private signs: { board: THREE.Group; footing: Footing }[] = []
   /** Meshes that follow the ground: walls, fences and markers as one, and each runway's surface. */
@@ -56,8 +66,11 @@ export class AirfieldObjects {
   private next = 0
   private rounds = 0
   private owed = 0
-  private clock = 0
   private middle: Point = [0, 0]
+  /** The footings whose ground has changed since they were read. */
+  private urgent: number[] = []
+  /** The oblong on the map that holds every footing: east to east, north to north. */
+  private reach = [0, 0, 0, 0]
 
   constructor(ground: Ground) {
     this.ground = ground
@@ -77,10 +90,11 @@ export class AirfieldObjects {
     }
     this.footings = []
     this.standing = []
+    this.urgent = []
     this.next = 0
     this.rounds = 0
     const footingAt = (e: number, n: number): number => {
-      this.footings.push({ e, n, own: this.ground(e, n), lift: 0, finest: Infinity, read: false, at: -Infinity })
+      this.footings.push({ e, n, own: this.ground(e, n), lift: 0, read: false, urgent: false, from: Infinity })
       return this.footings.length - 1
     }
     this.socks = (placed.windsocks ?? []).map((w) => {
@@ -100,6 +114,7 @@ export class AirfieldObjects {
       this.group.add(board)
       return { board, footing: this.footings[footingAt(e, n)] }
     })
+    this.singles = this.footings.length
     const barriers = placed.barriers ?? []
     const runways = placed.runways ?? []
     const marked = show.markers === false ? [] : runways
@@ -129,7 +144,27 @@ export class AirfieldObjects {
     }
     if (this.footings.length) {
       this.middle = [this.footings.reduce((sum, f) => sum + f.e, 0) / this.footings.length, this.footings.reduce((sum, f) => sum + f.n, 0) / this.footings.length]
+      this.reach = [Math.min(...this.footings.map((f) => f.e)), Math.max(...this.footings.map((f) => f.e)), Math.min(...this.footings.map((f) => f.n)), Math.max(...this.footings.map((f) => f.n))]
     }
+  }
+
+  /**
+   * The other surface has changed between these easts and northings (on Google's ground, a
+   * tile has taken another's place): whatever stands there is stood on it again before
+   * anything else.
+   */
+  groundChanged(e0: number, e1: number, n0: number, n1: number) {
+    if (!this.footings.length || e1 < this.reach[0] || e0 > this.reach[1] || n1 < this.reach[2] || n0 > this.reach[3]) return
+    this.footings.forEach((f, i) => {
+      if (f.e < e0 || f.e > e1 || f.n < n0 || f.n > n1) return
+      // (one already waiting, that a neighbour's reading was carried over to, waits for the
+      // next: what was carried was for ground that has now gone too. The ground changes in
+      // steps as finer tiles come, and such a one kept the first step's correction only.)
+      f.from = Infinity
+      if (f.urgent) return
+      f.urgent = true
+      this.urgent.push(i)
+    })
   }
 
   /**
@@ -137,14 +172,20 @@ export class AirfieldObjects {
    * the sim's by a few metres here and there; or, with null, back on the sim's own. (Left on
    * the sim's own heights over Google's ground, fences floated in the air where Google's
    * was lower.) Finding the other surface's height is slow, so only a few places are read
-   * each frame, going round them all in turn: quickly until each has been read once, then
-   * slowly, to pick up finer tiles as they arrive. A reading is used only if it comes from a
-   * tile as fine as the finest yet seen there, so nothing hops when a coarser tile is swapped
-   * in for a moment. `e` and `n` are where the aircraft is: far from the airfield nothing is read.
+   * each frame. `e` and `n` are where the aircraft is: far from the airfield nothing is read.
    *
-   * After the first time round it is so many a second, not so many a frame (it was two a
-   * frame for the whole flight, 180 soundings a second in a headset), and a place that has
-   * been read from a tile as fine as they come is left for five minutes. `dt` is the frame's length.
+   * Everything stands on that surface as it is drawn now. Google's ground is not one
+   * surface: a coarse tile lies metres off the fine one it stands in for, and with a
+   * headset's tile memory full the coarse ones come back. Each place used to keep the
+   * height of the finest tile it had ever been read from, and a place read from a fine
+   * tile was left for five minutes: the windsock at Oxenhope stood 5 m up in the air over
+   * the coarse ground that had come back under it. Now a place is read again as soon as
+   * the ground changes there (`groundChanged`), a few a frame, windsocks and signs first
+   * and then the nearest; and a slow round, ten a second, catches anything missed. The first
+   * time round is eight a frame. However coarse the tile, it is what is drawn, so it is
+   * what things stand on: places on tiles wider than 800 m used to be left as they were,
+   * and from the downwind leg the windsock stood 13 m above a coarse airfield.
+   * `dt` is the frame's length.
    */
   standOn(surface: Surface | null, e = 0, n = 0, dt = 1 / 60) {
     if (!this.footings.length) return
@@ -153,35 +194,70 @@ export class AirfieldObjects {
       for (const f of this.footings) {
         moved ||= f.lift !== 0
         f.lift = 0
-        f.finest = Infinity
         f.read = false
+        f.urgent = false
+        f.from = Infinity
       }
+      this.urgent = []
       this.rounds = 0
       this.owed = 0
     } else {
       if (Math.hypot(e - this.middle[0], n - this.middle[1]) > 4000) return
-      // the first time round, eight a frame; after that a few a second, and never two in one frame
-      this.clock += dt
-      this.owed = this.rounds === 0 ? 8 : Math.min(1, this.owed + dt * LATER_A_SECOND)
-      // (and no more than once round in one go, however many are settled and passed over)
-      for (let passed = 0; this.owed >= 1 && passed < this.footings.length; passed++) {
-        const f = this.footings[this.next]
-        this.next = (this.next + 1) % this.footings.length
-        if (this.next === 0) this.rounds++
-        if (f.finest < SETTLED_ACROSS && this.clock - f.at < SETTLED_AGAIN_S) continue
-        this.owed -= 1
-        f.at = this.clock
+      /** Reads one. False if there was nothing to stand it on. */
+      const read = (f: Footing): boolean => {
+        f.urgent = false
+        f.from = Infinity
         const there = surface(f.e, f.n)
-        if (!there) continue // nothing loaded there yet: try again next time round
+        if (!there) return false // nothing loaded there yet: it is read when something is
         f.read = true
         // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
-        if (Math.abs(there.height - f.own) > 25 || there.across > f.finest * 1.05 || there.across > ROUGHEST_ACROSS) continue
-        f.finest = Math.min(f.finest, there.across)
-        const lift = there.height - f.own
+        if (Math.abs(there.height - f.own) > 2 * LIFT_LIMIT) return false
+        const lift = standAt(there.height - f.own)
         if (Math.abs(lift - f.lift) > 0.02) {
           f.lift = lift
           moved = true
         }
+        return true
+      }
+      const began = performance.now()
+      for (let k = 0; k < URGENT_A_FRAME && this.urgent.length && (k === 0 || performance.now() - began < URGENT_MS); k++) {
+        // Windsocks and signs have the first footings. After them, the nearest that no
+        // neighbour's reading has been carried over to yet, which takes the readings across
+        // the whole airfield in the first few frames; and then the nearest of the rest.
+        let pick = 0
+        let least = Infinity
+        for (let i = 0; i < this.urgent.length && least > 0; i++) {
+          const f = this.footings[this.urgent[i]]
+          const away = this.urgent[i] < this.singles ? 0 : (f.e - e) ** 2 + (f.n - n) ** 2 + (f.from < Infinity ? 1e12 : 0)
+          if (away < least) {
+            least = away
+            pick = i
+          }
+        }
+        const f = this.footings[this.urgent[pick]]
+        this.urgent[pick] = this.urgent[this.urgent.length - 1]
+        this.urgent.pop()
+        if (!read(f)) continue
+        // what it found is passed on to the neighbours still waiting that have had nothing from a nearer one (`carriedOver`)
+        for (const i of this.urgent) {
+          const g = this.footings[i]
+          const off = (g.e - f.e) ** 2 + (g.n - f.n) ** 2
+          if (off > CARRY_WITHIN ** 2 || off >= g.from) continue
+          g.from = off
+          const lift = carriedOver(g.lift, f.lift)
+          if (lift === g.lift) continue
+          g.lift = lift
+          moved = true
+        }
+      }
+      // the first time round, eight a frame; after that a few a second
+      this.owed = this.rounds === 0 ? 8 : Math.min(1, this.owed + dt * LATER_A_SECOND)
+      for (; this.owed >= 1; this.owed -= 1) {
+        const f = this.footings[this.next]
+        this.next = (this.next + 1) % this.footings.length
+        if (this.next === 0) this.rounds++
+        // (one waiting in the queue above is read from there)
+        if (!f.urgent) read(f)
       }
     }
     if (!moved) return
@@ -194,8 +270,8 @@ export class AirfieldObjects {
     }
   }
 
-  update(timeS: number, wind: { e: number; n: number }) {
-    for (const sock of this.socks) sock.update(timeS, wind)
+  update(timeS: number, wind: { e: number; n: number }, eye?: THREE.Vector3) {
+    for (const sock of this.socks) sock.update(timeS, wind, eye)
   }
 }
 
@@ -263,11 +339,13 @@ class Windsock {
   readonly group = new THREE.Group()
   private readonly pivot = new THREE.Group()
   private readonly joints: THREE.Group[] = []
+  private readonly pole: THREE.Mesh
   private heading = 0
 
   constructor(heightM: number) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, heightM, 10), new THREE.MeshBasicMaterial({ color: 0xcfd4d8 }))
     pole.position.y = heightM / 2
+    this.pole = pole
     this.pivot.position.y = heightM
     this.group.add(pole, this.pivot)
 
@@ -290,7 +368,12 @@ class Windsock {
     }
   }
 
-  update(t: number, wind: { e: number; n: number }) {
+  update(t: number, wind: { e: number; n: number }, eye?: THREE.Vector3) {
+    if (eye) {
+      // from far off the pole is drawn wider than life, or it is thinner than a dot of the headset's screen
+      const wider = Math.min(6, Math.max(1, (POLE_SEEN * eye.distanceTo(this.group.position)) / POLE_WIDTH))
+      this.pole.scale.set(wider, 1, wider)
+    }
     const speed = Math.hypot(wind.e, wind.n)
     const kt = speed / KT
     // fully out at 15 knots, hanging at nothing

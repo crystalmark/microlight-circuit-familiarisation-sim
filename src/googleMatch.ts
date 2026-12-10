@@ -69,14 +69,6 @@ export function modelledRoundAbout(fineProud: number, fine: number): boolean | n
 export const ROUND_ABOUT_M = 1600
 
 /**
- * Nothing is stood on a tile wider than this, metres. The widest tiles are the far country
- * drawn roughly, and can be ten metres out in height; one is held over the airfield now and
- * then. Until a finer one is read, a thing stays on the sim's own ground, which Google's is
- * matched to on the runways.
- */
-export const ROUGHEST_ACROSS = 800
-
-/**
  * What the fine readings round about a place have shown: how many there are, and how many
  * stand proud. `squares` is every square with where its middle is and what has been seen
  * of it; only those within `within` metres of `at` count.
@@ -152,6 +144,27 @@ export const LIFT_LIMIT = 25
  * had been, and hung in the air over the coarse.
  */
 export const standAt = (above: number) => Math.max(-LIFT_LIMIT, Math.min(LIFT_LIMIT, above))
+
+/**
+ * Carrying a change over to the neighbours. When a tile takes another's place, everything on
+ * it is off by much the same amount at once, and it is thousands of things: every fence
+ * post and runway marker of an airfield, every house of a town. Each is sounded in its turn,
+ * a few a frame, and at Carlisle, where a coarse tile lies 21 m off the fine one, the last
+ * runway markers hung 21 m in the air for ten seconds waiting for theirs. So each one
+ * sounded passes what it found on: neighbours still waiting are stood as high as it is
+ * straight away, by the nearest one sounded so far, and each is then sounded for itself as
+ * before. A difference smaller than `CARRY_OVER` is not worth passing on, and nothing is
+ * passed further than `CARRY_WITHIN`, since Google's ground is off the sim's by different
+ * amounts from one hillside to the next. Metres.
+ *
+ * (What was passed on at first was how far the one sounded had moved. But the ground changes
+ * in steps as finer tiles come, a neighbour that had missed a step was moved by the wrong
+ * amount, and posts in view were left 6 m out.)
+ */
+export const CARRY_OVER = 1
+export const CARRY_WITHIN = 120
+/** How far a thing still waiting is raised, given how far a neighbour just sounded is. */
+export const carriedOver = (lift: number, neighbours: number) => (Math.abs(neighbours - lift) < CARRY_OVER ? lift : neighbours)
 
 /** The same for the trees of a square, which move as one: the middle of what was sounded at some of them. */
 export function middleLift(aboves: number[]): number {

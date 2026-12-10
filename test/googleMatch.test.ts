@@ -3,7 +3,7 @@
 // Run: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { beside, farShare, findMast, fineRoundAbout, judge, middleLift, modelledRoundAbout, nearFirst, ROUND_ABOUT_M, sameTiles, standAt, type Reading } from '../src/googleMatch.ts'
+import { beside, carriedOver, farShare, findMast, fineRoundAbout, judge, middleLift, modelledRoundAbout, nearFirst, ROUND_ABOUT_M, sameTiles, standAt, type Reading } from '../src/googleMatch.ts'
 
 /** A 6 m house, with how far Google's surface stands proud at it, seen through a fine tile or a coarse one. */
 const near = (proud: number): Reading => ({ proud, height: 6, across: 120 })
@@ -159,4 +159,10 @@ test('a wind turbine in Google’s own ground is found, and a hillside or a barn
   assert.equal(findMast(grid((e) => 300 + e * 2.5), side, 2, 38), null, 'a steep hillside: none')
   assert.equal(findMast(grid((e, n) => (Math.abs(e) < 9 && Math.abs(n) < 12 ? 322 : 300)), side, 2, 38), null, 'a big shed: none')
   assert.equal(findMast(grid((e) => (e > 4 ? null : 300)), side, 2, 38), null, 'ground not all loaded: not yet')
+})
+
+test('a change found at one thing is carried over to its neighbours, within the same limit', () => {
+  assert.equal(carriedOver(21, 0.4), 0.4, 'a fence post left 21 m up by a coarse tile, and the post beside it just sounded at 0.4 m')
+  assert.equal(carriedOver(0.4, 21), 21, 'and the other way, when the coarse tile comes back')
+  assert.equal(carriedOver(1.2, 0.6), 1.2, 'the half metre between one post and the next is not passed on')
 })

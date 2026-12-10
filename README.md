@@ -1091,13 +1091,23 @@ into VR.
   get two of everything. Wind turbines and aircraft on show always stay.
   On coarse tiles it takes two houses standing proud to hide a square: one
   in five was enough, and hid farms round Oxenhope that Google has only a
-  photo of. A look whose five soundings came from tiles of different widths
-  is thrown away, since a finer tile lies a metre or more off the coarser
-  one beside it and the step read as a house. The squares an airfield
+  photo of. A look is five soundings, at the house and on four sides of
+  it, and a side that comes from a tile of another width is left out with
+  the side opposite, since a finer tile lies a metre or more off the
+  coarser one beside it and the step read as a house. (The whole look used
+  to be thrown away, and where tiles of several widths meet in a patchwork
+  a square was never judged at all.) The squares an airfield
   stands in (a runway within 400 m of the middle) are judged on fine tiles
   or not at all, so its hangars are not hidden on coarse tiles at the start
-  of a flight. (Google's 3D cover begins about a kilometre north of
+  of a flight, and they are judged before any other, so that is settled in
+  the first seconds. (Google's 3D cover begins about a kilometre north of
   Oxenhope: the pack has both kinds of ground in it.)
+  The trees of a square and its buildings are judged apart, each by its
+  own, and the whole square is hidden if either shows Google has modelled
+  it. (The trees used to go by the buildings. At Darley Moor, which Google
+  has modelled, a square's few buildings said "photo" on thin evidence, so
+  its trees stood doubled inside Google's own, and the sim's boxes showed
+  where Google has silage bales.)
   A square with fewer than five buildings (the two or three hangars that
   are all an airfield in open country has) is not judged by its own
   readings, where one odd one would hide the lot: it goes by what the
@@ -1162,9 +1172,11 @@ into VR.
   a strip 30 m wide runs north to south across both runways where a
   sounding met nothing, or met a tile 12 km wide that was 9 m out. The
   corners of the mown runway in that strip were stood on that, and showed
-  as pale pyramids ten metres high. Nothing is stood on a tile wider than
-  800 m any more (`ROUGHEST_ACROSS`): it waits on the sim's own ground
-  for a finer one.
+  as pale pyramids ten metres high. For a while nothing was stood on a
+  tile wider than 800 m, and waited on the sim's own ground for a finer
+  one. But a coarse tile is what is drawn, and from the downwind leg the
+  windsock stood 13 m above a coarse airfield; so now everything stands on
+  whatever is drawn, however coarse.
 - On and near the ground the view rides on Google's surface. On a runway
   that is now the sim's own height. Off it, Google's ground still differs
   from the sim's by a metre or so here and there, which would bury the wheels
@@ -1234,9 +1246,31 @@ into VR.
   stays blurred, with coarse ground that is metres out in height. If it does
   fill, the read-out says "MEMORY FULL" and so does the credit line on the
   moving map.
-- Wind turbines and aircraft on show are stood on Google's ground, which
-  sits a metre or two off the sim's here and there. A rough reading places
-  them at first; the first reading from fine tiles settles each for good.
+- Everything the sim adds stands on Google's ground as it is drawn now,
+  and is stood on it again whenever a tile takes another's place under it
+  (`takeChanges` in `src/googleGround.ts`, then `groundChanged` in
+  `src/landscape.ts`, `src/objects.ts` and `src/features.ts`). Google's
+  ground is not one surface: a coarse tile lies metres off the fine one it
+  stands in for (5 m at Oxenhope's windsock, 21 m at Carlisle), and with a
+  headset's tile memory full the coarse ones come back. Windsocks, fences,
+  runway markers, turbines and aircraft on show used to keep the height of
+  the finest tile they had ever been read from, and one read from a fine
+  tile was left for five minutes: the windsock at Oxenhope hung 5 m in the
+  air over coarse ground that had come back under it.
+- A change reaches thousands of things at once, and each is sounded in its
+  turn, a few a frame, windsocks and signs first. So each one sounded
+  passes its height on to the neighbours still waiting within 120 m
+  (`carriedOver` in `src/googleMatch.ts`), and the first soundings are
+  spread across the airfield rather than taken from the nearest outwards.
+  Rounding a fast circuit at Carlisle on the Mac, the worst fence post in
+  view was 1.6 m out a second after turning final; without this the last of
+  them hung 21 m up for ten seconds.
+- A windsock's pole is 8 cm thick, thinner than a headset can draw beyond
+  60 m, and a sock with no pole looks as if it hangs in the air. The pole
+  is drawn wider with distance, up to six times (`Windsock.update` in
+  `src/objects.ts`).
+- Wind turbines stand by the ground 8 m to either side of them, not at
+  their middle, where Google may have a mast of its own.
 - The buildings and trees that stay are stood on Google's ground as it is
   drawn now, each building by itself (`keepLevel` in `src/landscape.ts`).
   Google's ground is not one surface: a coarse tile lies metres off the
@@ -1244,9 +1278,11 @@ into VR.
   headset's tile memory full the coarse ones come back as you fly on. A
   square used to be moved as one piece, by the finest tiles ever seen
   there, and kept: its buildings hung in the air once the fine ground had
-  gone. Now when a tile comes into view everything standing on it is
-  sounded again at once, one each frame, nearest first; and a slow round of
-  ten a second (twenty on the page) catches the rest. A square of trees
+  gone. Now when a tile takes another's place everything standing on it is
+  sounded again at once, a few each frame; and a slow round of ten a second
+  (twenty on the page) catches the rest. A building is stood by the ground
+  6 m out from its long wall, not at its middle: in a town Google has half
+  modelled, the middle is Google's own roof. A square of trees
   still moves as one, by the middle of five of its trees. Tried on the Mac
   with the tile memory squeezed to 350 MB at forty frames a second: flying
   out from Oxenhope, of 364 buildings within a kilometre ten stood more
@@ -1262,6 +1298,11 @@ into VR.
   Google's ground too, each metre or so of fence by itself, a few places a
   frame. (They were left on the sim's own heights at first, and floated up to
   3 m in the air at East Fortune where Google's ground is lower.)
+- When Google refuses tiles for a while (error 429, too many requests in a
+  minute, which four pages loading at once will do), they are asked for
+  again a few seconds later. The tile library's own call for that stops with
+  an error at the first tile it has not opened, every time, so the sim marks
+  the failed tiles itself (`askAgain` in `src/googleGround.ts`).
 - Google's world is a globe and the sim's is flat, so away from the airfield
   Google's ground falls away below where the wheels would touch: about 2 m at
   5 km, 8 m at 10 km and 30 m at 20 km. Fine for flying over; do not trust it

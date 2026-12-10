@@ -1069,7 +1069,7 @@ async function start() {
       trike.dashboard.setPrompt(prompter.update(sincePrompt, model))
       sincePrompt = 0
     }
-    objects.update(now / 1000, world.wind)
+    objects.update(now / 1000, world.wind, rig.position)
     features?.update(still ? 0 : dt, world.wind, rig.position)
     if (google) {
       google.update(dt, camera, renderer, rig.position)
@@ -1079,7 +1079,11 @@ async function start() {
       if (isHeadset && ground3d.ready && tablet) scenery.releasePhotos()
       if (ground3d.matched) {
         const surface = (e: number, n: number) => ground3d.surfaceAt(e, n)
-        for (const c of ground3d.takeChanges()) landscape?.groundChanged(c.e0, c.e1, c.n0, c.n1)
+        for (const c of ground3d.takeChanges()) {
+          landscape?.groundChanged(c.e0, c.e1, c.n0, c.n1)
+          features?.groundChanged(c.e0, c.e1, c.n0, c.n1)
+          objects.groundChanged(c.e0, c.e1, c.n0, c.n1)
+        }
         landscape?.matchGoogle(dt, model.e, model.n, surface)
         features?.standOn(surface, dt, model.e, model.n)
         objects.standOn(surface, model.e, model.n, dt)

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Pack } from './scenery'
-import { beside, ENOUGH, farShare, fineRoundAbout, judge, LIFT_LIMIT, middleLift, modelledRoundAbout, nearFirst, sameTiles, standAt, type Reading } from './googleMatch'
+import { beside, CARRY_WITHIN, carriedOver, ENOUGH, farShare, fineRoundAbout, judge, LIFT_LIMIT, middleLift, modelledRoundAbout, nearFirst, sameTiles, standAt, type Reading } from './googleMatch'
 
 // Trees and buildings found automatically from LIDAR (see tools/bake_objects.py).
 // Trees are simple lumpy crowns on a trunk; buildings are boxes, some with a
@@ -41,6 +41,11 @@ const LEVEL_WITHIN = 3000
 const LEVEL_WAIT = 30
 /** A square is one an airfield stands in when a runway comes within this far of its middle, metres. */
 const AIRFIELD_WITHIN = 400
+/** A building is stood by Google's ground this far out from its wall, metres. */
+const STAND_CLEAR = 6
+/** Where Google's ground has just changed, up to this many buildings are stood on it again in a frame, for this many milliseconds at most. */
+const URGENT_A_FRAME = 6
+const URGENT_MS = 0.5
 
 /** One building, or one of the trees a square is sounded at: where it is, the sim's ground there, and how it stands on Google's. */
 interface Stood {
@@ -57,6 +62,8 @@ interface Stood {
   has: boolean
   /** True while it waits in its square's `urgent` line. */
   urgent: boolean
+  /** While it waits there: how far off the neighbour was whose sounding has been carried over to it (`carriedOver`), metres squared. */
+  from?: number
 }
 
 /** One square of trees or buildings, drawn as one piece, with some of its members to judge it by: east, north, height. */
@@ -76,12 +83,16 @@ interface Patch {
   checked: number
   /** Which 512 m square it is. */
   cell: string
+  /** The other pieces of the same square: its trees (drawn as two pieces) and its buildings. */
+  mates?: Patch[]
   /**
-   * For a square of trees: the buildings of the same square, where there are enough of them
-   * to judge by. A house shows plainly whether Google has modelled a place; a tree in a wood,
-   * with more wood on every side, does not. So the trees go by the houses.
+   * The piece of the same square that this one goes by: for the lesser piece of trees, the
+   * greater; and for one with too few of its own to judge by, the other kind, where there
+   * are enough of those. Two hangars go by the trees round them.
    */
   follows?: Patch
+  /** What its own members have shown: true where Google's ground has them standing up from it. */
+  modelled?: boolean
   /** True where an airfield's runway runs through the square or close by: judged on fine tiles only. */
   airfield?: boolean
   /** Looks still to be made in a hurry, because finer tiles have come than it was judged by. */
@@ -92,6 +103,8 @@ interface Patch {
   level: number
   /** Those to be stood again at once, because Google's ground has changed under them, or never yet stood. */
   urgent: number[]
+  /** How many of those no neighbour's sounding has been carried over to yet: squares with any go first. */
+  fresh?: number
   /** For buildings: every corner as it was on the sim's own ground. */
   base?: Float32Array
 }
@@ -131,7 +144,9 @@ export class Landscape {
     this.clock += dt
     this.sinceCheck += dt
     this.sinceLevel += dt
-    this.keepLevel(e, n, surface)
+    // (several in a frame where Google's ground has just changed, for half a millisecond at most)
+    const began = performance.now()
+    for (let k = 0; k < URGENT_A_FRAME && this.keepLevel(e, n, surface) && performance.now() - began < URGENT_MS; k++);
     // a look that has been begun goes on, one sounding a frame
     if (this.look) this.carryOn(surface)
     else if (this.sinceCheck >= this.checkEvery * this.ease) this.beginLook(e, n, surface)
@@ -159,7 +174,9 @@ export class Landscape {
       // Those close by come round several times as often as those far off. (They took turns
       // alike, and with two hundred squares a turn was minutes coming: the ground under a
       // farm changed as it came near and the farm was not looked at again until it was past.)
-      const waiting = Math.min((this.clock - p.checked) * keen, 6000) * nearFirst(away) - away / 50 + begun
+      // and the squares an airfield stands in before any other, so that its hangars are settled in the first seconds
+      const first = p.airfield && keen === 20 && (p.tries ?? 0) < 4 * ENOUGH ? 20000 : 0
+      const waiting = Math.min((this.clock - p.checked) * keen, 6000) * nearFirst(away) - away / 50 + begun + first
       if (waiting > most) {
         most = waiting
         pick = p
@@ -196,32 +213,50 @@ export class Landscape {
     for (const p of this.patches) {
       if (!p.stood.length || p.centre[0] < e0 - reach || p.centre[0] > e1 + reach || p.centre[1] < n0 - reach || p.centre[1] > n1 + reach) continue
       p.stood.forEach((s, i) => {
-        if (s.urgent || s.e < e0 || s.e > e1 || s.n < n0 || s.n > n1) return
+        if (s.e < e0 || s.e > e1 || s.n < n0 || s.n > n1) return
+        // (one already waiting, that a neighbour's sounding was carried over to, waits for the next)
+        if (!s.urgent || s.from !== undefined) p.fresh = (p.fresh ?? 0) + 1
+        s.from = undefined
+        if (s.urgent) return
         s.urgent = true
         p.urgent.push(i)
       })
     }
   }
 
-  private keepLevel(e: number, n: number, surface: (e: number, n: number) => { height: number; across: number } | null) {
-    // first, whatever Google's ground has changed under: the nearest square that has any
+  /** Stands one building or tree on Google's ground. True if it was one whose ground had changed: there may be more. */
+  private keepLevel(e: number, n: number, surface: (e: number, n: number) => { height: number; across: number } | null): boolean {
+    // First, whatever Google's ground has changed under: the nearest square that has any
+    // which no neighbour's sounding has been carried over to yet (so that every square the
+    // change reached has one sounding in the first frames), and then the nearest with any.
     let pick: Patch | null = null
-    let nearest = LEVEL_WITHIN
+    let nearest = 2 * LEVEL_WITHIN
     for (const p of this.patches) {
       if (!p.mesh.visible || !p.urgent.length) continue
       const away = Math.hypot(p.centre[0] - e, p.centre[1] - n)
-      if (away < nearest) {
-        nearest = away
+      if (away >= LEVEL_WITHIN) continue
+      const turn = away + (p.fresh ? 0 : LEVEL_WITHIN)
+      if (turn < nearest) {
+        nearest = turn
         pick = p
       }
     }
     let s: Stood
+    const changed = pick !== null
     if (pick) {
-      s = pick.stood[pick.urgent.shift()!]
+      const stood = pick.stood
+      let at = pick.fresh ? pick.urgent.findIndex((i) => stood[i].from === undefined) : 0
+      if (at < 0) {
+        at = 0
+        pick.fresh = 0
+      }
+      s = stood[pick.urgent.splice(at, 1)[0]]
       s.urgent = false
+      if (s.from === undefined && pick.fresh) pick.fresh--
+      s.from = undefined
     } else {
       // then the rest in turn, a few a second
-      if (this.sinceLevel < 1 / this.levelsASecond) return
+      if (this.sinceLevel < 1 / this.levelsASecond) return false
       let most = LEVEL_WAIT
       for (const p of this.patches) {
         if (!p.mesh.visible || !p.stood.length) continue
@@ -233,7 +268,7 @@ export class Landscape {
           pick = p
         }
       }
-      if (!pick) return
+      if (!pick) return false
       s = pick.stood[pick.level]
       pick.level = (pick.level + 1) % pick.stood.length
     }
@@ -241,24 +276,46 @@ export class Landscape {
     s.at = this.clock
     const there = surface(s.e, s.n)
     // (a reading wildly off the sim's own ground is a tile that has not loaded properly yet)
-    if (!there || Math.abs(there.height - s.own) > 2 * LIFT_LIMIT) return
+    if (!there || Math.abs(there.height - s.own) > 2 * LIFT_LIMIT) return changed
     // finer tiles here than the square was judged by: judge it again soon
     const judged = pick.follows ?? pick
     let finest = Infinity
     for (const r of judged.seen) if (r && r.across < finest) finest = r.across
     if (there.across < finest * 0.5 && !judged.hurry) judged.hurry = ENOUGH
     const lift = standAt(there.height - s.own)
+    const change = lift - s.lift
     s.has = true
-    if (Math.abs(lift - s.lift) < 0.05) return
-    s.lift = lift
-    if (!pick.base) {
+    const base = pick.base
+    if (!base) {
+      if (Math.abs(change) < 0.05) return changed
+      s.lift = lift
       this.lift(pick, middleLift(pick.stood.filter((t) => t.has).map((t) => t.lift)))
-      return
+      return changed
     }
     const at = (pick.mesh as THREE.Mesh).geometry.attributes.position as THREE.BufferAttribute
-    for (let v = s.start; v < s.start + s.count; v++) at.setY(v, pick.base[v * 3 + 1] + lift)
-    at.addUpdateRange(s.start * 3, s.count * 3)
-    at.needsUpdate = true
+    const raise = (t: Stood) => {
+      for (let v = t.start; v < t.start + t.count; v++) at.setY(v, base[v * 3 + 1] + t.lift)
+      at.addUpdateRange(t.start * 3, t.count * 3)
+      at.needsUpdate = true
+    }
+    if (Math.abs(change) >= 0.05) {
+      s.lift = lift
+      raise(s)
+    }
+    // what this one found is passed on to its neighbours still waiting that have had nothing from a nearer one (`carriedOver`)
+    if (changed)
+      for (const i of pick.urgent) {
+        const t = pick.stood[i]
+        const off = (t.e - s.e) ** 2 + (t.n - s.n) ** 2
+        if (off > CARRY_WITHIN ** 2 || off >= (t.from ?? Infinity)) continue
+        if (t.from === undefined && pick.fresh) pick.fresh--
+        t.from = off
+        const theirs = carriedOver(t.lift, lift)
+        if (theirs === t.lift) continue
+        t.lift = theirs
+        raise(t)
+      }
+    return changed
   }
 
   /**
@@ -267,7 +324,7 @@ export class Landscape {
    * is several milliseconds out of one frame, a dozen times a second. Now it is one sounding
    * a frame, and the square is judged when the fifth is in.
    */
-  private look: { pick: Patch; i: number; top: { height: number; across: number } | null; d: number; sides: number[] } | null = null
+  private look: { pick: Patch; i: number; top: { height: number; across: number } | null; d: number; sides: (number | null)[] } | null = null
 
   private carryOn(surface: (e: number, n: number) => { height: number; across: number } | null) {
     const look = this.look!
@@ -290,13 +347,16 @@ export class Landscape {
     const [de, dn] = [[1, 0], [-1, 0], [0, 1], [0, -1]][look.sides.length]
     const side = surface(se + de * look.d, sn + dn * look.d)
     // A tile lies a metre or more off its neighbour when one is finer than the other, and a
-    // look across the join read that step as a house. Such a look is thrown away.
-    if (!side || !sameTiles(side.across, look.top.across)) return this.judgeLooked()
-    look.sides.push(side.height)
+    // look across the join read that step as a house. So a side on another width of tile
+    // does not count, nor the side opposite it. (The whole look was thrown away at first.
+    // In a town Google's tiles are a patchwork of two widths, most looks cross a join, and
+    // a square by Crosland Moor's runway went a minute and a half with nothing to judge it
+    // by: the sim's houses stood among Google's own.)
+    look.sides.push(side && sameTiles(side.across, look.top.across) ? side.height : null)
     if (look.sides.length < 4) return
     const [east, west, north, south] = look.sides
-    const round = Math.min((east + west) / 2, (north + south) / 2)
-    pick.seen[i] = { proud: look.top.height - round, height: h, across: look.top.across }
+    const pairs = [east !== null && west !== null ? (east + west) / 2 : null, north !== null && south !== null ? (north + south) / 2 : null].filter((v) => v !== null)
+    if (pairs.length) pick.seen[i] = { proud: look.top.height - Math.min(...pairs), height: h, across: look.top.across }
     this.judgeLooked()
   }
 
@@ -313,12 +373,20 @@ export class Landscape {
     // a square with few members, or with some that Google never loads, is judged by those there are
     // a square of only a few (an airfield's hangars, a lone farm) goes by the place it is in, not by its own two or three readings
     const few = pick.samples.length < ENOUGH ? modelledRoundAbout(fineProud, fine) : undefined
-    const verdict = judge(seen, !pick.mesh.visible, pick.round ? seen.length : pick.samples.length, farShare(fineProud, fine), few, pick.airfield)
-    for (const p of this.patches) {
-      if (p !== pick && p.follows !== pick) continue
+    pick.modelled = judge(seen, pick.modelled ?? false, pick.round ? seen.length : pick.samples.length, farShare(fineProud, fine), few, pick.airfield).hide
+    // The trees and the buildings of a square are judged apart, and the square is Google's
+    // if either says so. A house shows it plainly and a tree in a wood, with more wood on
+    // every side, does not; but the sim has buildings that are not there (a stack of
+    // silage bales, a shed since pulled down), and Google's ground is flat at those. At
+    // Darley Moor, which Google has modelled, half the trees of a square stood proud and
+    // none of its six buildings: the trees went by the buildings, so both stayed, the
+    // sim's trees in among Google's own.
+    const square = [pick, ...(pick.mates ?? [])]
+    const hide = square.some((p) => p.modelled)
+    for (const p of square) {
       // what comes back is stood on Google's ground before anything else
-      if (!p.mesh.visible && !verdict.hide) all(p)
-      p.mesh.visible = !verdict.hide
+      if (!p.mesh.visible && !hide) all(p)
+      p.mesh.visible = !hide
     }
   }
 
@@ -337,6 +405,7 @@ export class Landscape {
       p.seen = []
       p.next = 0
       p.round = false
+      p.modelled = false
       p.tries = 0
       p.hurry = 0
       p.level = 0
@@ -361,11 +430,20 @@ export class Landscape {
       pack.buildings ? fetch(`${base}/${pack.buildings}`).then((r) => r.json() as Promise<number[][]>) : null,
     ])
     if (trees) land.addTrees(new Float32Array(trees), ground, opts.detail)
-    const treeSquares = land.patches.length
     if (buildings) land.addBuildings(buildings, ground)
-    // the trees of a square go by its buildings, where it has enough of them (see Patch.follows)
-    const houses = new Map(land.patches.slice(treeSquares).filter((p) => p.samples.length >= ENOUGH).map((p) => [p.cell, p]))
-    for (const p of land.patches.slice(0, treeSquares)) p.follows = houses.get(p.cell)
+    // The pieces of a square: of each kind the one with the most to judge by is judged, and
+    // the rest go by it; a kind with too few goes by the other kind (see Patch.follows).
+    const squares = new Map<string, Patch[]>()
+    for (const p of land.patches) squares.set(p.cell, [...(squares.get(p.cell) ?? []), p])
+    for (const square of squares.values()) {
+      const most = (kind: Patch[]) => kind.reduce<Patch | undefined>((best, p) => (best && best.samples.length >= p.samples.length ? best : p), undefined)
+      const leads = [most(square.filter((p) => !p.base)), most(square.filter((p) => p.base))].map((p) => (p && p.samples.length >= ENOUGH ? p : undefined))
+      for (const p of square) {
+        p.mates = square.filter((q) => q !== p)
+        const [own, other] = p.base ? [leads[1], leads[0]] : leads
+        if (p !== own) p.follows = own ?? other
+      }
+    }
     for (const p of land.patches) {
       p.airfield = pack.runways.some((rw) => toRunway(p.centre, rw.ends) < AIRFIELD_WITHIN)
       all(p)
@@ -435,7 +513,11 @@ export class Landscape {
       let out = cells.get(key)
       if (!out) cells.set(key, (out = new Builder()))
       members.set(key, [...(members.get(key) ?? []), [e, n, eaveH]])
-      const mine = stoodAt(e, n, ground)
+      // Stood by the ground a little way out from its long wall, not under its middle: where
+      // Google's ground has the house in it too, as a lump or as a house, the middle is its
+      // roof, and the sim's house was put on top of Google's (a quarter of Crosland Moor's).
+      const out2 = width / 2 + STAND_CLEAR
+      const mine = stoodAt(e - dn * out2, n + de * out2, ground)
       mine.start = out.positions.length / 3
       stood.set(key, [...(stood.get(key) ?? []), mine])
 
@@ -512,7 +594,11 @@ const stoodAt = (e: number, n: number, ground: Ground): Stood => ({ e, n, own: g
 /** Everything in a square is to be stood on Google's ground at once. */
 function all(p: Patch) {
   p.urgent = p.stood.map((_, i) => i)
-  for (const s of p.stood) s.urgent = true
+  p.fresh = p.stood.length
+  for (const s of p.stood) {
+    s.urgent = true
+    s.from = undefined
+  }
 }
 
 /** How far a point is from a runway, metres: from the nearest point of the line between its ends. */

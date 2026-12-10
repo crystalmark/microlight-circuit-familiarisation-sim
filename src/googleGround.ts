@@ -174,8 +174,8 @@ export class GoogleGround {
   private readonly strips: Strip[]
   private sinceFit = 0
   private startFailures = 0
-  /** The pieces of ground that have come into view since `takeChanges` was last asked. */
-  private shownSince: THREE.Object3D[] = []
+  /** The pieces of ground that were being shown when `takeChanges` was last asked. */
+  private wasShown = new Set<unknown>()
   /**
    * Google's ground is a piece of the globe, and it curves away: 2 m lower than a flat map
    * would have it 5 km from the airfield, 18 m at 15 km, 50 m at 25 km. The sim's world is
@@ -235,10 +235,6 @@ export class GoogleGround {
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: this.draco }))
     // puts that point at the origin, sea level (as near as the guess goes), with +Y up, +X west and +Z true north
     tiles.registerPlugin(new ReorientationPlugin({ lat, lon, height: GEOID_GUESS }))
-    tiles.addEventListener('tile-visibility-change', (event) => {
-      const { scene, visible } = event as { scene?: THREE.Object3D; visible?: boolean }
-      if (visible && scene && this.shownSince.length < 2000) this.shownSince.push(scene)
-    })
     tiles.addEventListener('load-error', (event) => {
       const { error, tile } = event as { error?: Error; tile?: unknown }
       // One bad tile among thousands is not worth stopping for: it is asked for again later
@@ -421,6 +417,34 @@ export class GoogleGround {
   }
 
   /**
+   * Mark every tile that failed to load as not yet asked for, so that it is asked for again.
+   * The tile library has a call for this (`resetFailedTiles`), but in the version used here
+   * it stops with an error at the first tile it has not yet opened: the rest were never
+   * asked for again, and the error threw away the rest of that frame, every time it was
+   * tried. Seen when Google refused tiles for a while (error 429, too many requests).
+   */
+  private askAgain() {
+    const tiles = this.tiles as unknown as {
+      rootLoadingState: number
+      stats?: { failed: number }
+      traverse(before: (tile: { internal?: { loadingState: number } }) => boolean, after: null, opened: boolean): void
+    }
+    const FAILED = -1
+    const UNLOADED = 0
+    if (tiles.rootLoadingState === FAILED) tiles.rootLoadingState = UNLOADED
+    if (!tiles.stats || tiles.stats.failed === 0) return
+    tiles.traverse(
+      (tile) => {
+        if (tile.internal?.loadingState === FAILED) tile.internal.loadingState = UNLOADED
+        return false
+      },
+      null,
+      false,
+    )
+    tiles.stats.failed = 0
+  }
+
+  /**
    * Ask again for what did not come. The tile library marks a tile that failed and never
    * asks for it a second time, so a moment without Wi-Fi left a patch of ground coarse for
    * the rest of the flight, with nothing said. They are asked for again after a few
@@ -437,7 +461,7 @@ export class GoogleGround {
         this.failed = this.startError
       } else {
         this.startError = null
-        this.tiles.resetFailedTiles()
+        this.askAgain()
       }
       return
     }
@@ -448,7 +472,7 @@ export class GoogleGround {
     if (this.sinceRetry < Math.min(RETRY_LONGEST_S, RETRY_FIRST_S * 2 ** this.retries)) return
     this.sinceRetry = 0
     this.retries++
-    this.tiles.resetFailedTiles()
+    this.askAgain()
   }
 
   /**
@@ -693,17 +717,26 @@ export class GoogleGround {
 
   /**
    * Where Google's ground has changed since this was last asked: each an oblong on the
-   * map, from east to east and north to north, metres. A piece of ground coming into view
-   * is a finer or a coarser tile taking the place of what was there, at a height a metre
-   * or ten off it, so whatever stands there has to be stood on it again.
+   * map, from east to east and north to north, metres. A piece of ground newly chosen to be
+   * shown is a finer or a coarser tile taking the place of what was there, at a height a
+   * metre or ten off it, so whatever stands there has to be stood on it again.
+   *
+   * It goes by the pieces the tile library has chosen (which is what a sounding meets), in
+   * view or not. It went by pieces coming into view at first, and turning your head set
+   * everything in sight to be stood again.
    */
   takeChanges(): { e0: number; e1: number; n0: number; n1: number }[] {
-    const out = this.shownSince.map((scene) => {
+    const out: { e0: number; e1: number; n0: number; n1: number }[] = []
+    const shown = this.tiles.activeTiles as Set<unknown>
+    for (const tile of shown) {
+      if (this.wasShown.has(tile)) continue
+      const scene = (tile as { engineData?: { scene?: THREE.Object3D } }).engineData?.scene
+      if (!scene) continue
       scene.updateWorldMatrix(true, true)
       const box = new THREE.Box3().setFromObject(scene)
-      return { e0: box.min.x, e1: box.max.x, n0: -box.max.z, n1: -box.min.z }
-    })
-    this.shownSince = []
+      out.push({ e0: box.min.x, e1: box.max.x, n0: -box.max.z, n1: -box.min.z })
+    }
+    this.wasShown = new Set(shown)
     return out
   }
 

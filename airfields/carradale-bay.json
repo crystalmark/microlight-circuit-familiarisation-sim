@@ -59,7 +59,14 @@
         180530.4,
         637320.5
       ],
-      "heading": 145
+      "heading": 145,
+      "look": {
+        "top": "#f4f4f0",
+        "edge": "#f4f4f0",
+        "under": "#f4f4f0",
+        "pod": "#d3262c",
+        "tipDown": "right"
+      }
     },
     {
       "kind": "flexwing",
@@ -67,7 +74,15 @@
         180550.1,
         637326.3
       ],
-      "heading": 140
+      "heading": 140,
+      "look": {
+        "top": "#f4f4f0",
+        "edge": "#f4f4f0",
+        "under": "#f2c51d",
+        "pod": "#d3262c",
+        "cover": "#d3262c",
+        "fins": "#f4f4f0"
+      }
     },
     {
       "kind": "flexwing",
@@ -75,7 +90,15 @@
         180589.4,
         637327.5
       ],
-      "heading": 128
+      "heading": 128,
+      "look": {
+        "top": "#f4f4f0",
+        "edge": "#f4f4f0",
+        "under": "#a4dd2c",
+        "pod": "#f4f4f0",
+        "tipDown": "left",
+        "fins": "#f4f4f0"
+      }
     },
     {
       "kind": "flexwing",
@@ -83,7 +106,14 @@
         180593.4,
         637340.4
       ],
-      "heading": 169
+      "heading": 169,
+      "look": {
+        "top": "#f4f4f0",
+        "edge": "#1b2a4e",
+        "under": "#f2c51d",
+        "pod": "#f0b61a",
+        "mast": "#f0b61a"
+      }
     },
     {
       "kind": "flexwing",
@@ -91,7 +121,16 @@
         180603.4,
         637339.6
       ],
-      "heading": 148
+      "heading": 148,
+      "look": {
+        "top": "#f4f4f0",
+        "edge": "#f4f4f0",
+        "under": "#f4f4f0",
+        "pod": "#f4f4f0",
+        "cover": "#17191c",
+        "tipDown": "right",
+        "mast": "#f4f4f0"
+      }
     },
     {
       "kind": "flexwing",
@@ -107,10 +146,28 @@
         180623.8,
         637349.6
       ],
-      "heading": 150
+      "heading": 150,
+      "look": {
+        "top": "#f4f4f0",
+        "edge": "#f4f4f0",
+        "under": "#f2c51d",
+        "pod": "#f4f4f0"
+      }
+    },
+    {
+      "kind": "threeAxis",
+      "bng": [
+        180496,
+        637298
+      ],
+      "heading": 160,
+      "look": {
+        "pod": "#f1ead6",
+        "top": "#f4f4f0"
+      }
     }
   ],
-  "parkedSource": "Eight flexwings stand on the sand west of the strip in the aerial photo the sim was built from. These are generated ones put where those stood, to within a couple of metres, noses towards the sea as the photo suggests. Their colours are made up.",
+  "parkedSource": "Eight flexwings stand on the sand west of the strip in the aerial photo the sim was built from, taken on 31 August 2024. These are generated ones put where those stood, to within a couple of metres, noses towards the sea as the photo suggests. Seven of the aircraft are coloured after two photos taken on the beach, one that same day and one the day before, in the order they stood along the line in the first: six flexwings, and a cream three-axis, which is not in the aerial photo and has been stood at the west end. The photos show the line-up arranged differently from the aerial one, so which aircraft stands in which place is a guess. The two flexwings without a look of their own are made up.",
   "barriers": [],
   "proceduresSource": "Cross-checked on 27 Nov 2026: nothing published beyond the owner's briefing sheet. A local guide mentions feral goats on the beach and the caravan park at its west end by the river mouth.",
   "radio": {

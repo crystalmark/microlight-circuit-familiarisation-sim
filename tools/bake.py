@@ -557,8 +557,9 @@ def main() -> None:
         **({"overheadJoinFt": cfg["overheadJoinFt"]} if cfg.get("overheadJoinFt") else {}),
         **({"deadsideMaxM": cfg["deadsideMaxM"]} if cfg.get("deadsideMaxM") else {}),
         **({"radio": cfg["radio"]} if cfg.get("radio") else {}),
-        # aircraft standing beside the strip: where each stands and the way its nose points
-        **({"parked": [{"kind": p.get("kind", "flexwing"), "position": local(p["bng"]), "heading": p["heading"]}
+        # aircraft standing beside the strip: where each stands, the way its nose points, and how it looks
+        **({"parked": [{"kind": p.get("kind", "flexwing"), "position": local(p["bng"]), "heading": p["heading"],
+                        **({"look": p["look"]} if p.get("look") else {})}
                        for p in cfg["parked"]]} if cfg.get("parked") else {}),
         # signs beside the taxiways: holding point names and the like
         **({"signs": [{"text": s["text"], "kind": s["kind"], "position": local(s["bng"]), "facing": s["facing"]}

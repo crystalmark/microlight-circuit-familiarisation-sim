@@ -2,12 +2,12 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Pack } from './scenery'
 import { findMast, LIFT_LIMIT, MAST_REACH, MAST_STEP, standAt } from './googleMatch.ts'
-import { parkedFlexwing } from './parked.ts'
+import { type Look, parkedFlexwing, parkedThreeAxis } from './parked.ts'
 
 // One-off things near an airfield that are worth having as landmarks: wind turbines, which
 // also show the wind, and aircraft standing outside at a museum. tools/bake_objects.py finds
 // them in OpenStreetMap and writes features.json. They are a few hundred triangles each.
-// Flexwings parked beside a strip are here too: those come from the airfield's own file, by
+// Aircraft parked beside a strip are here too: those come from the airfield's own file, by
 // way of the pack (`parked`), and are drawn by src/parked.ts.
 
 type Point = [number, number]
@@ -218,7 +218,7 @@ export class Features {
     const made = new Features()
     for (const t of file?.turbines ?? []) made.addTurbine(t.at, t.hubM, t.rotorM, ground)
     for (const a of file?.aircraft ?? []) made.addAircraft(a.name || a.model, a.outline, ground)
-    parked.forEach((p, i) => made.addParked(p.position, p.heading, i, ground))
+    parked.forEach((p, i) => made.addParked(p.position, p.heading, i, ground, p.kind, p.look))
     made.group.traverse((o) => {
       const g = (o as THREE.Mesh).geometry
       if (g) made.triangles += (g.index ? g.index.count : g.attributes.position.count) / 3
@@ -276,9 +276,12 @@ export class Features {
     this.turbines.push({ head, rotor: spin, blades, at: whole.position, radius, whole, e: at[0], n: at[1], hub, stands, hunted: Infinity })
   }
 
-  /** A flexwing standing beside the strip, its nose pointing `heading` degrees from north. `which` picks its colours. */
-  private addParked(at: Point, heading: number, which: number, ground: Ground) {
-    const craft = parkedFlexwing(which)
+  /**
+   * An aircraft standing beside the strip, its nose pointing `heading` degrees from north.
+   * `which` picks a flexwing's colours where its `look` does not say.
+   */
+  private addParked(at: Point, heading: number, which: number, ground: Ground, kind?: string, look?: Look) {
+    const craft = kind === 'threeAxis' ? parkedThreeAxis(look) : parkedFlexwing(which, look)
     craft.position.set(at[0], ground(at[0], at[1]), -at[1])
     // the model's nose is towards -z, which is north
     craft.rotation.y = (-heading * Math.PI) / 180

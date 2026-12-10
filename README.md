@@ -337,17 +337,39 @@ not. That is a little less reliable than the English method.
   the Comet and the Vulcan (Concorde is indoors). Nothing else is drawn where
   one of these stands: the survey sees a turbine's tower as a tree and a
   parked aircraft as a shed with a tree for a fin.
-- **Parked flexwings** stand beside a strip where its airfield file lists
+- **Parked aircraft** stand beside a strip where its airfield file lists
   them (`parked`: where each stands on the National Grid, and the way its
   nose points in degrees from north). `tools/bake.py` puts the list into the
-  pack and `src/parked.ts` draws them: the sim's own wing and trike drawn
-  plainly, about 1,200 triangles each, in one of eight colour schemes, with a
-  dark patch on the ground under the wing since the sim casts no shadows.
-  They are scenery to see from the circuit and taxi past: nothing stops you
-  going through one, and they are not on the map page. Carradale Bay has
-  eight on the sand west of the strip, generated and put where the aerial
-  photo shows real ones standing. An airfield whose pack was baked before
-  its file had the list needs baking again to get them.
+  pack and `src/parked.ts` draws them. A flexwing (`"kind": "flexwing"`) is
+  the sim's own wing and trike drawn plainly, about 1,200 triangles, in one
+  of eight colour schemes; a three-axis (`"kind": "threeAxis"`) is a plain
+  high-wing microlight. Each has a dark patch on the ground under its wing,
+  since the sim casts no shadows. They are scenery to see from the circuit
+  and taxi past: nothing stops you going through one, and they are not on
+  the map page. An airfield whose pack was baked before its file had the
+  list, or before the list last changed, needs baking again.
+
+  To make a line-up look like the aircraft that really stood there, give any
+  of them a `look`. Colours are written `"#rrggbb"`, and anything left out
+  comes from the colour scheme:
+
+  | `look` | What it sets |
+  | --- | --- |
+  | `top` | the top of the sail (a three-axis: its wing and tail) |
+  | `edge` | the sail's leading edge |
+  | `under` | the underside of the sail |
+  | `pod` | the pod and wheel spats (a three-axis: its body) |
+  | `mast` | a faired mast in this colour; left out, the mast is a bare tube |
+  | `fins` | small fins standing on the wing tips, in this colour |
+  | `cover` | a cover over the trike, in this colour |
+  | `tipDown` | `"left"` or `"right"`: parked with that wing tip on the ground |
+
+  Carradale Bay has eight flexwings on the sand west of the strip, put
+  where the aerial photo shows real ones standing, and a three-axis at the
+  west end. Seven of the nine are coloured after two photos taken on the
+  beach, one the day the aerial photo was taken and one the day before; they
+  show the line-up arranged differently, so which aircraft stands in which
+  place is a guess.
 
 Add `--debug` to also write `cache/objects-<id>.jpg`: the photo with every
 building and tree it found drawn on top. Add `?objects=0` to the sim's address

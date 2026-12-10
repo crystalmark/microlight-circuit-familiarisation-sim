@@ -57,9 +57,10 @@ export interface Pack {
   signs?: { text: string; kind: 'location' | 'report'; position: [number, number]; facing: number }[]
   /**
    * Aircraft standing beside the strip, where an airfield's file lists them: where each
-   * stands, and the way its nose points, degrees clockwise from north.
+   * stands, the way its nose points, degrees clockwise from north, and, where the file
+   * says, how it looks (see src/parked.ts).
    */
-  parked?: { kind: 'flexwing'; position: [number, number]; heading: number }[]
+  parked?: { kind: 'flexwing' | 'threeAxis'; position: [number, number]; heading: number; look?: import('./parked.ts').Look }[]
   /** Files made by tools/bake_objects.py. */
   trees?: string
   buildings?: string

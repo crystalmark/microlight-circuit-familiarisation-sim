@@ -174,6 +174,9 @@ const SURFACES = ['hard', 'short-grass', 'long-grass', 'sand']
  * addresses the page was opened at. (It used to know the computer only as localhost, so the
  * map page opened on it at the address given for the headset could not save, and said only
  * "404".)
+ * GET /api/airfields/<id> says whether the browser asking may save ({ canSave }), so that the
+ * page can show itself as view-only elsewhere, such as in the headset, before any time is
+ * spent editing there.
  */
 function airfieldApi(): Plugin {
   const point = (v: unknown): Point => {
@@ -198,6 +201,12 @@ function airfieldApi(): Plugin {
         // this computer's own addresses, looked up each time as the network one can change
         const own = new Set(['127.0.0.1', '::1'])
         for (const list of Object.values(networkInterfaces())) for (const at of list ?? []) own.add(at.address.replace(/%.*$/, ''))
+        if (req.method === 'GET' && /^[a-z0-9-]+$/.test(id)) {
+          res.setHeader('content-type', 'application/json')
+          res.setHeader('cache-control', 'no-store')
+          res.end(JSON.stringify({ canSave: own.has(from) }))
+          return
+        }
         if (req.method !== 'POST' || !/^[a-z0-9-]+$/.test(id)) {
           res.statusCode = 404
           res.end()

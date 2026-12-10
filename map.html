@@ -35,6 +35,11 @@
       input[type='number'], input[type='text'] { font: inherit; color: inherit; background: #14181c; border: 1px solid #3a434c; border-radius: 6px; padding: 5px 8px; width: 80px; }
       #status { min-height: 1.4em; margin-top: 10px; color: #7fd18b; }
       #status.error { color: #ff8a80; }
+      #viewOnly { color: #14181c; background: #ffd23f; border-radius: 6px; padding: 8px 10px; font-weight: 600; }
+      /* view only: nothing that changes the map is offered, and the map itself only moves and zooms */
+      body.view-only .edit { display: none !important; }
+      body.view-only #map { cursor: grab; }
+      body.view-only input:disabled, body.view-only select:disabled { opacity: 0.7; }
       a { color: #8ab4ff; }
       @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 55% 45%; } aside { border-left: 0; border-top: 1px solid #2a3138; } }
     </style>
@@ -44,6 +49,7 @@
       <canvas id="map"></canvas>
       <aside>
         <h1 id="title">Runway map</h1>
+        <p id="viewOnly" hidden>View only. To change this map, open this page in a browser on the computer the sim runs on.</p>
         <div class="tools">
           <button data-tool="runways">Runways</button>
           <button data-tool="windsock">Windsock</button>
@@ -54,11 +60,11 @@
         <section id="panel-runways">
           <h2>Runways</h2>
           <div id="runways" class="ends"></div>
-          <button id="add" class="wide">Add a runway</button>
+          <button id="add" class="wide edit">Add a runway</button>
 
           <h2 id="current">Runway</h2>
-          <p>Which end the next click moves:</p>
-          <div class="ends">
+          <p class="edit">Which end the next click moves:</p>
+          <div class="ends edit">
             <button id="endA">End A</button>
             <button id="endB">End B</button>
           </div>
@@ -89,7 +95,7 @@
           </label>
           <p id="circuitNote"></p>
           <p>Directions are true, not magnetic.</p>
-          <button id="remove" class="wide">Remove this runway</button>
+          <button id="remove" class="wide edit">Remove this runway</button>
 
           <h2>Where the sim starts</h2>
           <div id="starts"></div>
@@ -98,17 +104,17 @@
         <section id="panel-windsock" hidden>
           <h2>Windsocks</h2>
           <div id="socks" class="ends"></div>
-          <button id="addSock" class="wide">Add another windsock</button>
+          <button id="addSock" class="wide edit">Add another windsock</button>
           <div id="sockEdit">
             <label>Pole height <input id="sockHeight" type="number" min="2" max="15" step="0.5" /> m</label>
-            <button id="removeSock" class="wide">Remove this windsock</button>
+            <button id="removeSock" class="wide edit">Remove this windsock</button>
           </div>
           <p style="margin-top: 12px">In the sim it swings to the wind and fills out as the wind rises.</p>
         </section>
 
         <section id="panel-barriers" hidden>
-          <h2>Draw a new one</h2>
-          <div class="three">
+          <h2 class="edit">Draw a new one</h2>
+          <div class="three edit">
             <button id="drawWall">Wall</button>
             <button id="drawFence">Fence</button>
             <button id="drawHedge">Hedge</button>
@@ -132,17 +138,17 @@
               </select>
             </label>
             <label>Height <input id="lineHeight" type="number" min="0.3" max="10" step="0.1" /> m</label>
-            <div class="ends">
+            <div class="ends edit">
               <button id="extend">Add more points</button>
               <button id="removeLine">Remove</button>
             </div>
           </div>
         </section>
 
-        <h2>Save</h2>
-        <button id="save" class="primary">Save</button>
+        <h2 class="edit">Save</h2>
+        <button id="save" class="primary edit">Save</button>
         <div id="status"></div>
-        <p><a id="fly" href="/">Open the sim</a> (reload it after saving).</p>
+        <p><a id="fly" href="/">Open the sim</a><span class="edit"> (reload it after saving)</span>.</p>
       </aside>
     </div>
     <script type="module" src="/src/map.ts"></script>

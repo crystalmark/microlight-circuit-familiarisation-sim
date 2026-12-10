@@ -362,6 +362,14 @@ With `npm run dev` running, open http://localhost:5173/map.html (add
 `?airfield=<id>` for another pack). It has three tools; **Save** stores
 everything from all three.
 
+Changes can only be made in a browser on the computer the sim runs on, since
+a save rewrites the airfield's file and its scenery pack there. Anywhere else,
+the headset's browser above all, the page says "View only" and offers nothing
+that changes the map: it can be moved, zoomed and read, and a tap on a runway
+end shows that runway's figures. (It used to let you edit there and then
+refuse the save.) The page asks the server whether it may save as it loads;
+add `&view=1` to see the view-only page on the computer itself.
+
 **Runways**
 
 - **Add a runway** puts a new strip in the middle of the view. Pick a runway

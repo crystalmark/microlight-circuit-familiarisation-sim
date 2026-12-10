@@ -39,6 +39,12 @@ const HINTS: Record<Tool, string> = {
   windsock: 'Click the map where the windsock stands, or drag it.',
   barriers: 'Pick wall, fence or hedge, then click along its line on the map. Drag any point to adjust it.',
 }
+/** What each tool shows when nothing can be changed (see `maySave`). */
+const LOOKS: Record<Tool, string> = {
+  runways: 'Tap a runway end to see that runway.',
+  windsock: 'Where the windsocks stand.',
+  barriers: 'The walls, fences and hedges drawn so far.',
+}
 
 const id = new URLSearchParams(location.search).get('airfield') ?? 'oxenhope'
 const base = `/scenery/${id}`
@@ -88,7 +94,26 @@ async function loadHeights(ring: PackRing) {
   }
 }
 
+/**
+ * Whether this browser may save. The dev server only takes a save from a browser on the
+ * computer it runs on (see `airfieldApi` in vite.config.ts), so anywhere else, the headset
+ * above all, the page is view-only from the start: an hour's careful editing there used to
+ * end in "Not saved". No answer, or a server that knows nothing of saving, is a no as well.
+ */
+async function maySave(): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/airfields/${id}`, { cache: 'no-store' })
+    return res.ok && (await res.json()).canSave === true
+  } catch {
+    return false
+  }
+}
+
 async function main() {
+  // `?view=1` shows the page view-only anywhere, to see what the headset gets
+  const canEdit = new URLSearchParams(location.search).get('view') !== '1' && (await maySave())
+  document.body.classList.toggle('view-only', !canEdit)
+  $('#viewOnly').hidden = canEdit
   const pack: Pack = await (await fetch(`${base}/pack.json`)).json()
   const [photos, heights] = await Promise.all([
     Promise.all([loadImage(`${base}/${pack.rings[0].photo}`), loadImage(`${base}/${pack.rings[1].photo}`)]),
@@ -454,10 +479,12 @@ async function main() {
   function refresh() {
     document.querySelectorAll<HTMLButtonElement>('.tools button').forEach((b) => b.classList.toggle('active', b.dataset.tool === tool))
     for (const t of ['runways', 'windsock', 'barriers']) $(`#panel-${t}`).hidden = t !== tool
-    $('#hint').textContent = `${HINTS[tool]} Scroll to zoom, drag the map to move it.`
+    $('#hint').textContent = `${(canEdit ? HINTS : LOOKS)[tool]} Scroll to zoom, drag the map to move it.`
     refreshRunways()
     refreshSocks()
     refreshBarriers()
+    // view only: the figures can be read but not altered (the lists are made afresh each time)
+    if (!canEdit) for (const field of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('aside input, aside select')) field.disabled = true
     draw()
   }
 
@@ -551,6 +578,7 @@ async function main() {
 
   /** A click on bare map: what it does depends on the tool. */
   function click(p: Point) {
+    if (!canEdit) return
     if (tool === 'runways') {
       runways[current].ends[active] = p
       active = 1 - active
@@ -567,7 +595,9 @@ async function main() {
 
   canvas.addEventListener('pointerdown', (e) => {
     const [x, y] = local(e)
-    const move = grab(x, y)
+    // view only: a press on a handle still picks that runway, windsock or wall, but moves nothing
+    const held = grab(x, y)
+    const move = canEdit ? held : null
     drag = { move, x, y, x0: x, y0: y, t0: performance.now(), reach: 0, dragging: false, view0: { e: view.e, n: view.n }, undo: null }
     canvas.setPointerCapture(e.pointerId)
     refresh()
@@ -627,7 +657,7 @@ async function main() {
   )
   addEventListener('resize', draw)
   addEventListener('keydown', (e) => {
-    if (!drawing || e.target instanceof HTMLInputElement) return
+    if (!canEdit || !drawing || e.target instanceof HTMLInputElement) return
     if (e.key === 'Enter' || e.key === 'Escape') finishLine()
     else if (e.key === 'Backspace') barriers[line]?.points.pop()
     else return

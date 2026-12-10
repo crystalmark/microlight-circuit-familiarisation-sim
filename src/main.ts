@@ -658,13 +658,16 @@ async function start() {
       const d = c.direction
       const ft = (n: number) => n.toLocaleString('en-GB')
       // Heights are above the airfield, as the signs give them and as the altimeter reads on
-      // QFE; what the same height is on QNH follows, to the nearest 10 ft. A circuit nobody
-      // has published, or a join that is only the textbook one, says so: in the headset this
-      // band is the only place it can be read.
+      // QFE; what the same height is on QNH follows, to the nearest 10 ft. Each figure has its
+      // "ft" and the setting after it, as a plate has: "QNH 1,380" alone read as a pressure
+      // setting, which no altimeter could be given. A circuit nobody has published, or a join
+      // that is only the textbook one, says so: in the headset this band is the only place it
+      // can be read. The join's two heights have an arrow between them, not "then", because
+      // the band is squeezed to leave room for the leg's name and is long enough already.
       const qnh = (above: number) => ft(Math.round((elevationFt + above) / 10) * 10)
       const title = join
-        ? `JOIN ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(overheadFt(d))} then ${ft(d.heightFt)} ft · QNH ${qnh(overheadFt(d))}, ${qnh(d.heightFt)}${joinIsTextbook(d) ? ' · TEXTBOOK' : ''}`
-        : `CIRCUIT ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(d.heightFt)} ft${d.assumed ? ' ASSUMED' : ''} · QNH ${qnh(d.heightFt)}${d.pattern?.note ? ` · ${d.pattern.note.toUpperCase()}` : ''}`
+        ? `JOIN ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(overheadFt(d))} → ${ft(d.heightFt)} ft QFE · ${qnh(overheadFt(d))} → ${qnh(d.heightFt)} ft QNH${joinIsTextbook(d) ? ' · TEXTBOOK' : ''}`
+        : `CIRCUIT ${d.number} ${d.hand.toUpperCase()}-HAND · ${ft(d.heightFt)} ft QFE · ${qnh(d.heightFt)} ft QNH${d.assumed ? ' · ASSUMED' : ''}${d.pattern?.note ? ` · ${d.pattern.note.toUpperCase()}` : ''}`
       tablet?.setGuidance({ kind: join ? 'overhead-join' : 'circuit', title, path, runwayHeight: c.height })
       // In the headset the page's own message cannot be seen, so the choice is named across
       // the map too, with how to start on that runway if it is not the one you last started on.

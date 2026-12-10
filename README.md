@@ -705,8 +705,9 @@ the headset: choose before going in.
   the pressure at the airfield: 974 at Oxenhope.
 - The moving map's figure follows the dial: "HEIGHT (QFE)" or "ALTITUDE
   (QNH)". The airfield's elevation is beside its name at the top of the map,
-  and the band that names the guidance gives each height both ways: "CIRCUIT
-  29 LEFT-HAND · 1,000 ft · QNH 2,080".
+  and the band that names the guidance gives each height both ways, as a
+  plate does: "CIRCUIT 29 LEFT-HAND · 1,000 ft QFE · 2,080 ft QNH". (It used
+  to end "QNH 2,080", which reads as a pressure setting that cannot exist.)
 - The elevation is the sim's own, the highest point of the runways in its
   survey. It is within a few feet of the published figure at most airfields
   and 13 ft over at St Michaels (29 ft against 16). It is not a published

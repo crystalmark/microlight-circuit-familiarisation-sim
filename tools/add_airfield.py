@@ -42,7 +42,7 @@ def near(way: dict, lat: float, lon: float) -> bool:
 def osm_runways(lat: float, lon: float, saved: str | None = None) -> list[dict]:
     if saved:
         # an answer saved earlier (the public servers are often slow); it may cover several airfields
-        ways = json.loads(Path(saved).read_text())["elements"]
+        ways = json.loads(Path(saved).read_text(encoding="utf-8"))["elements"]
         return [w for w in ways if w.get("tags", {}).get("aeroway") == "runway" and near(w, lat, lon)]
     query = f'[out:json][timeout:60];way["aeroway"="runway"](around:1500,{lat},{lon});out geom tags;'
     last = None

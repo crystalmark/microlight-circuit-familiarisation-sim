@@ -1,13 +1,13 @@
 # Flexwing sim
 
 A flexwing (weight-shift microlight) simulator that runs in a browser: flat on a
-Mac screen, or in VR in a Quest 3's own browser. The aim is to get to know an
+computer screen, or in VR in a Quest 3's own browser. The aim is to get to know an
 airfield before flying there for real.
 
 This is the first milestone: real ground and photos around Oxenhope, a basic
 P&M QuikR flight model, and the headset's controllers standing in for the bar.
 
-## Run it on the Mac
+## Run it on a computer
 
 ```bash
 npm install
@@ -15,6 +15,18 @@ npm run dev
 ```
 
 Open http://localhost:5173.
+
+It is written and tried on a Mac. Nothing in it is meant to be particular
+to one: it needs Node
+(a version that runs TypeScript files as they are, 22.18 or later) and a
+browser, and the commands are the same on Windows and Linux. Two things
+differ there:
+
+- The tools that build scenery are Python, run with `uv`. Where this page
+  says `python3`, Windows calls it `python` or `py`.
+- On Windows the firewall asks, the first time, whether Node may accept
+  connections. Allow it on private networks, or the headset cannot reach the
+  server (see below).
 
 Keys: arrows move the bar (down = push out, nose up), W/S engine rpm up/down
 (Shift for faster), Z/X steer on
@@ -29,17 +41,17 @@ server for it:
 npm run dev:quest
 ```
 
-It prints a "Network" address such as `https://192.168.x.x:5174`. With the Mac
-and the headset on the same Wi-Fi, type that address into the Quest's browser.
+It prints a "Network" address such as `https://192.168.x.x:5174`. With the
+computer and the headset on the same Wi-Fi, type that address into the Quest's browser.
 The certificate is home-made, so the browser warns once: choose Advanced, then
 Proceed. Then press **Enter VR**.
 
 If the headset cannot get the page, the server's own output says how far it
 got: a line "192.168.x.x opened /" each time another machine opens the page,
 and "connected, but no secure connection was made" when the headset reached
-the Mac but its browser would not accept the certificate (accept the warning
-again). No line at all means nothing arrived: the wrong address, or the two
-are not on the same network.
+the computer but its browser would not accept the certificate (accept the warning
+again). No line at all means nothing arrived: the wrong address, the two
+not on the same network, or the computer's firewall turning it away.
 
 The address has to be `https`. A browser given the bare address may ask in
 plain `http`, which used to get no answer at all (the Quest's browser said
@@ -108,7 +120,7 @@ In the headset:
 
 To show what is wrong with something, take a picture of it: hold **A** or
 **X** down for a moment in the headset (the controllers buzz; let go sooner
-and it recentres the view as before), or press **K** on the Mac. "Screenshot 3
+and it recentres the view as before), or press **K** at the keyboard. "Screenshot 3
 kept" shows on the page and across the moving map.
 
 The picture is what you were looking at, drawn afresh from between your eyes
@@ -130,7 +142,7 @@ for speed.
 
 Add `?crew=2` to the address to fly two up at maximum weight (the default is one
 person on board). Add `?q=high` for the full-detail scenery in the headset, or
-`?q=low` on the Mac to see what the headset gets. `?wind=250/5` sets the wind
+`?q=low` on the computer to see what the headset gets. `?wind=250/5` sets the wind
 (from 250° at 5 knots).
 
 ## Scenery packs
@@ -325,6 +337,17 @@ not. That is a little less reliable than the English method.
   the Comet and the Vulcan (Concorde is indoors). Nothing else is drawn where
   one of these stands: the survey sees a turbine's tower as a tree and a
   parked aircraft as a shed with a tree for a fin.
+- **Parked flexwings** stand beside a strip where its airfield file lists
+  them (`parked`: where each stands on the National Grid, and the way its
+  nose points in degrees from north). `tools/bake.py` puts the list into the
+  pack and `src/parked.ts` draws them: the sim's own wing and trike drawn
+  plainly, about 1,200 triangles each, in one of eight colour schemes, with a
+  dark patch on the ground under the wing since the sim casts no shadows.
+  They are scenery to see from the circuit and taxi past: nothing stops you
+  going through one, and they are not on the map page. Carradale Bay has
+  eight on the sand west of the strip, generated and put where the aerial
+  photo shows real ones standing. An airfield whose pack was baked before
+  its file had the list needs baking again to get them.
 
 Add `--debug` to also write `cache/objects-<id>.jpg`: the photo with every
 building and tree it found drawn on top. Add `?objects=0` to the sim's address
@@ -1044,7 +1067,7 @@ second, that the view does not ride over roofs, and how the rings are joined.
 
 ## Layout
 
-- `src/sim/` flight model, `src/sim/surface.ts` for what the wheels are on, and `src/sim/landing.ts` for grading landings. No graphics, so it can later run as its own program on the Mac.
+- `src/sim/` flight model, `src/sim/surface.ts` for what the wheels are on, and `src/sim/landing.ts` for grading landings. No graphics, so it can later run as its own program on the computer.
 - `src/scenery.ts` loads a pack and answers "how high is the ground here?"
 - `src/controls.ts` keyboard and VR controllers to bar, throttle, steering, brake.
 - `src/bar.ts` hand positions to bar input, for the headset.
@@ -1058,12 +1081,13 @@ second, that the view does not ride over roofs, and how the rings are joined.
 - `src/sim/pace.ts` how far the flight is moved on each frame; `src/ride.ts` how the view rides on Google's ground; `src/rings.ts` how the rings of ground are joined; `src/credit.ts` Google's credit.
 - `src/runwayGround.ts` makes the ground under each runway smooth when a pack is loaded.
 - `src/objects.ts` windsocks, walls, fences and hedges.
-- `src/landscape.ts` trees and buildings; `src/features.ts` wind turbines and aircraft on show.
+- `src/landscape.ts` trees and buildings; `src/features.ts` wind turbines and aircraft on show; `src/parked.ts` flexwings parked beside a strip.
 - `src/main.ts` ties it together.
 - `map.html`, `src/map.ts` the map page; `vite.config.ts` holds the small save endpoint it uses.
 - `test/` flight model checks.
 - `tools/add_airfield.py` starts a new airfield from OpenStreetMap; `tools/bake.py` builds its scenery pack; `tools/bake_objects.py` adds trees and buildings.
 - `tools/google_3d_check.py` says whether Google has real 3D at a place (see below).
+- `tools/ground_survey.js` checks an airfield on Google's ground from the browser's console (see below).
 
 ## Google's 3D tiles
 
@@ -1332,6 +1356,83 @@ python3 tools/google_3d_check.py "Oxenhope airfield" 53.8128 -1.932 300
 The last figure is the ground's height above sea level in metres. Checked on
 26 November 2026: Oxenhope airfield is bare ground with a photo on it (so the
 LIDAR scenery here is better), while Haworth, Keighley and Leeds have real 3D.
+
+### The airfields, one by one
+
+Each of the 25 airfields was checked on Google's ground on 9 and 10 December
+2026 with `tools/ground_survey.js` (below). Google adds to what it has flown,
+so this is how things stood then, not a promise.
+
+"Photo only" means Google has bare ground with a photo on it at the airfield,
+so the sim's own buildings and trees stay. "3D" means Google has modelled the
+place, so the sim's are hidden square by square (a square is 512 m; the
+airfield squares are the ones with a runway within 400 m of the middle).
+Nobody chose which: the sim judges it as the tiles arrive, by the rule above,
+and this table is what it decided.
+
+| Airfield | Google has | The sim's own buildings and trees | Notes |
+| --- | --- | --- | --- |
+| Balado | photo only | kept | Turbine 2 km off: Google has no mast, so it stays put |
+| Balgone | photo only | kept | |
+| Brook Farm (Pilling) | 3D: the farm and hangars | hidden in three airfield squares, kept in one | Google's own hangars seen in a screenshot. Turbine 3.5 km off: no mast in Google |
+| Bute | photo only | kept | |
+| Carlisle | photo only | kept | Coarse ground is over 20 m off the fine here: the hardest test of things following the ground |
+| Carradale Bay | photo only | kept | Hilly: three buildings in view were a few metres out for about 3 s after turning final |
+| Crosland Moor | 3D | hidden in all four airfield squares | On the edge of Huddersfield |
+| Darley Moor | 3D: houses and trees | hidden in every airfield square | |
+| East Fortune | photo only | kept | Turbine 400 m off: no mast in Google |
+| East Fortune East | photo only | kept | |
+| Fife (Glenrothes) | 3D | hidden in three airfield squares, kept in one | Google's 3D seen in a screenshot. Turbines 2.5 km off: no mast in Google |
+| Gigha | photo only | kept | |
+| Glassonby | photo only | kept | Slow to load: the first run ended with tiles still arriving, the second was clean |
+| Glenforsa | photo only | kept | |
+| Hoghton (Higher Barn Farm) | 3D: a town | hidden in all three airfield squares | Looked at by eye. Slow to load; tiles were still loading at the end of the run |
+| Kingsmuir | photo only | kept | |
+| Lempitlaw | photo only | kept | |
+| Nairn's Mains | photo only | kept | |
+| Oxenhope | photo only at the airfield; 3D from about 1 km north | kept at the airfield | Both nearby turbines are moved a few metres onto Google's own masts |
+| Perth (Scone) | photo only | none: the sim has no buildings or trees here | Found with `tools/google_3d_check.py`, there being nothing for the sim to judge by |
+| Pilling Sands / Knott End Sands | 3D | hidden in two airfield squares | Looked at by eye |
+| Rufforth East | 3D | hidden in two airfield squares, kept in one | Looked at by eye |
+| Sherburn-in-Elmet | photo only | kept | |
+| St Michaels | photo only | kept | |
+| Troutbeck | photo only | kept | |
+
+At every one, each windsock stood on the ground as drawn at every step of the
+run, and ten seconds after turning final nothing in view was off the ground,
+except at Hoghton where tiles were still loading. "Looked at by
+eye" means the sim's buildings were also switched back on over Google's and
+the two compared in screenshots. All of it was on a Mac, at the pace of the
+survey and not of a flight, and none of it in a headset.
+
+### Checking an airfield yourself
+
+With the dev server running and Google's ground available, open the airfield
+as the headset would see it:
+
+```
+http://localhost:5173/?airfield=fife&ground=google&q=low&tilesmb=500
+```
+
+Then, in the browser's console:
+
+```js
+await import('/tools/ground_survey.js')
+```
+
+Two to three minutes later, `__report()` says what it found in words:
+which airfield squares had their buildings hidden, and at each step how many
+buildings, posts and windsocks were off the drawn ground and how many of
+those were in view. `__brief()` gives the same as one terse line a step, for
+comparing one run with another; the top of the script says how to read it.
+
+It stops the flight, lets the ground settle, then moves the aircraft round a
+circuit of the first runway in 80 m hops, about six times as fast as flying
+it, and looks on the downwind leg and 1, 3 and 10 seconds after turning
+final. Then it visits up to two wind turbines within 3.5 km. A reload puts
+everything back. Run no more than two tabs at once: with four loading
+together Google refuses tiles for a while and the survey says "not matched".
+It counts as one session against the key each time, like any other load.
 
 ## Not done yet
 

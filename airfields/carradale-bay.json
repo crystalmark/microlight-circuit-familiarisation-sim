@@ -5,37 +5,112 @@
   "lon": -5.4825,
   "runways": [
     {
-      "name": "07/25",
+      "name": "08/26",
       "widthM": 15,
       "surface": "sand",
       "circuit": {
         "heightFt": 500,
         "hand": {
-          "25": "left",
-          "07": "right"
+          "26": "left",
+          "08": "right"
         }
       },
       "confirmed": true,
       "endsBng": [
         [
-          180454.1,
-          637277.2
+          180645.5,
+          637333.1
         ],
         [
-          180863.2,
-          637388.6
+          181124,
+          637450.6
         ]
       ]
     }
   ],
   "start": {
     "bng": [
-      180454.1,
-      637277.2
+      180645.5,
+      637333.1
     ],
-    "heading": 75
+    "heading": 76
   },
-  "windsocks": [],
+  "windsocks": [
+    {
+      "bng": [
+        180566.8,
+        637331.6
+      ],
+      "heightM": 5
+    }
+  ],
+  "parked": [
+    {
+      "kind": "flexwing",
+      "bng": [
+        180512.9,
+        637308.3
+      ],
+      "heading": 174
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180530.4,
+        637320.5
+      ],
+      "heading": 145
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180550.1,
+        637326.3
+      ],
+      "heading": 140
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180589.4,
+        637327.5
+      ],
+      "heading": 128
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180593.4,
+        637340.4
+      ],
+      "heading": 169
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180603.4,
+        637339.6
+      ],
+      "heading": 148
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180615.6,
+        637344.8
+      ],
+      "heading": 159
+    },
+    {
+      "kind": "flexwing",
+      "bng": [
+        180623.8,
+        637349.6
+      ],
+      "heading": 150
+    }
+  ],
+  "parkedSource": "Eight flexwings stand on the sand west of the strip in the aerial photo the sim was built from. These are generated ones put where those stood, to within a couple of metres, noses towards the sea as the photo suggests. Their colours are made up.",
   "barriers": [],
   "proceduresSource": "Cross-checked on 27 Nov 2026: nothing published beyond the owner's briefing sheet. A local guide mentions feral goats on the beach and the caravan park at its west end by the river mouth.",
   "radio": {

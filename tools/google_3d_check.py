@@ -28,7 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def read_key() -> str:
-    for line in (ROOT / ".env.local").read_text().splitlines():
+    for line in (ROOT / ".env.local").read_text(encoding="utf-8").splitlines():
         if line.startswith("VITE_GOOGLE_TILES_KEY="):
             return line.split("=", 1)[1].strip()
     sys.exit("No VITE_GOOGLE_TILES_KEY in .env.local")

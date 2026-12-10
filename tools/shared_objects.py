@@ -68,18 +68,18 @@ def known_turbines(features: dict, cfg: dict, centre: list[float]) -> int:
 
 def export(pack_dir: Path) -> str | None:
     """Write objects/<id>/ from a pack's own files, leaving the colours behind."""
-    pack = json.loads((pack_dir / "pack.json").read_text())
+    pack = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
     if not pack.get("trees") and not pack.get("buildings"):
         return None
     out = SHARED / pack["id"]
     out.mkdir(parents=True, exist_ok=True)
     trees = np.fromfile(pack_dir / pack["trees"], dtype="<f4").reshape(-1, 7) if pack.get("trees") else np.zeros((0, 7), "<f4")
     trees[:, :3].astype("<f4").tofile(out / "trees.bin")
-    buildings = json.loads((pack_dir / pack["buildings"]).read_text()) if pack.get("buildings") else []
+    buildings = json.loads((pack_dir / pack["buildings"]).read_text(encoding="utf-8")) if pack.get("buildings") else []
     (out / "buildings.json").write_text(json.dumps([b[:8] for b in buildings], separators=(",", ":")))
     turbines = aircraft = 0
     if pack.get("features"):
-        features = json.loads((pack_dir / pack["features"]).read_text())
+        features = json.loads((pack_dir / pack["features"]).read_text(encoding="utf-8"))
         (out / "features.json").write_text(json.dumps(features, separators=(",", ":")))
         turbines, aircraft = len(features.get("turbines", [])), len(features.get("aircraft", []))
     elif (out / "features.json").exists():
@@ -113,8 +113,8 @@ def photo(pack_dir: Path, pack: dict) -> tuple[np.ndarray, float, float] | None:
 
 def install(shared: Path, pack_dir: Path) -> str:
     """Put objects/<id>/ into a pack, tinting each tree and roof from the pack's own photo."""
-    pack = json.loads((pack_dir / "pack.json").read_text())
-    meta = json.loads((shared / "meta.json").read_text())
+    pack = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
+    meta = json.loads((shared / "meta.json").read_text(encoding="utf-8"))
     e_c, n_c = pack["centreBng"]
     # positions are from the centre the objects were found round; a pack baked round another centre is allowed for
     de, dn = meta["centreBng"][0] - e_c, meta["centreBng"][1] - n_c
@@ -137,7 +137,7 @@ def install(shared: Path, pack_dir: Path) -> str:
     full = np.column_stack([trees, np.clip(0.36 * trees[:, 2], 1.4, 7.0), colour]).astype("<f4")
     full.tofile(pack_dir / "trees.bin")
 
-    buildings = json.loads((shared / "buildings.json").read_text())
+    buildings = json.loads((shared / "buildings.json").read_text(encoding="utf-8"))
     done = []
     for cx, cy, c, s, length, width, eave, ridge in buildings:
         cx, cy = cx + de, cy + dn
@@ -157,7 +157,7 @@ def install(shared: Path, pack_dir: Path) -> str:
 
     pack["trees"], pack["buildings"] = "trees.bin", "buildings.json"
     if (shared / "features.json").exists():
-        features = json.loads((shared / "features.json").read_text())
+        features = json.loads((shared / "features.json").read_text(encoding="utf-8"))
         if de or dn:
             for t in features.get("turbines", []):
                 t["at"] = [t["at"][0] + de, t["at"][1] + dn]
@@ -179,7 +179,7 @@ def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
         raise SystemExit(__doc__)
-    airfield = json.loads(Path(args[0]).read_text())["id"]
+    airfield = json.loads(Path(args[0]).read_text(encoding="utf-8"))["id"]
     if not (SHARED / airfield / "meta.json").exists():
         raise SystemExit(f"nothing shared for {airfield}: run tools/bake_objects.py to find its trees and buildings")
     if not (PACKS / airfield / "pack.json").exists():
@@ -187,10 +187,10 @@ def main() -> None:
     if "--turbines" in sys.argv:
         # only put the turbines right, in the pack and in the shared copy, without finding everything again
         pack_dir = PACKS / airfield
-        pack = json.loads((pack_dir / "pack.json").read_text())
+        pack = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
         path = pack_dir / "features.json"
-        features = json.loads(path.read_text()) if path.exists() else {"turbines": [], "aircraft": []}
-        given = known_turbines(features, json.loads(Path(args[0]).read_text()), pack["centreBng"])
+        features = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"turbines": [], "aircraft": []}
+        given = known_turbines(features, json.loads(Path(args[0]).read_text(encoding="utf-8")), pack["centreBng"])
         path.write_text(json.dumps(features, separators=(",", ":")))
         if pack.get("features") != "features.json":
             pack["features"] = "features.json"

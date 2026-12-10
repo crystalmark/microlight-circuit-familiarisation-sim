@@ -91,7 +91,7 @@ export function isNearby(address: string): boolean {
   return p === 127 || p === 10 || (p === 192 && q === 168) || (p === 172 && q >= 16 && q <= 31) || (p === 169 && q === 254)
 }
 
-/** The name a picture is kept under: when it was taken, by the Mac's own clock, and where. */
+/** The name a picture is kept under: when it was taken, by the computer's own clock, and where. */
 export function shotName(when: Date, airfield: string): string {
   const two = (n: number) => String(n).padStart(2, '0')
   const day = `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`

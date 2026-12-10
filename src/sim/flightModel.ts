@@ -1,5 +1,5 @@
 // Flight model. No graphics in here: it only knows numbers, so it can later
-// run on the Mac as a separate program feeding the headset.
+// run on the computer as a separate program feeding the headset.
 //
 // This version treats the aircraft as a point with a bank angle. The bar sets
 // how hard the wing is working (its lift coefficient); speed, climb and turn

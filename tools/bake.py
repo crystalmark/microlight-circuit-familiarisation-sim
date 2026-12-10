@@ -234,7 +234,7 @@ def scot_files(e0: float, n0: float, e1: float, n1: float, kind: str = "dtm") ->
             listing = CACHE / "scot" / f"{name}_{kind}_{prefix}.xml"
             token, keys = "", []
             if listing.exists():
-                keys = listing.read_text().split()
+                keys = listing.read_text(encoding="utf-8").split()
             else:
                 while True:
                     url = f"{SCOT}/?list-type=2&prefix=lidar/{name}/{kind}/27700/gridded/{prefix}" + (f"&continuation-token={urllib.parse.quote(token)}" if token else "")
@@ -493,7 +493,7 @@ def ring_photo(e_c: float, n_c: float, size: float, lat: float) -> Image.Image:
 
 def main() -> None:
     cfg_path = Path(sys.argv[1])
-    cfg = json.loads(cfg_path.read_text())
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     out = ROOT / "public" / "scenery" / cfg["id"]
     out.mkdir(parents=True, exist_ok=True)
 
@@ -557,6 +557,9 @@ def main() -> None:
         **({"overheadJoinFt": cfg["overheadJoinFt"]} if cfg.get("overheadJoinFt") else {}),
         **({"deadsideMaxM": cfg["deadsideMaxM"]} if cfg.get("deadsideMaxM") else {}),
         **({"radio": cfg["radio"]} if cfg.get("radio") else {}),
+        # aircraft standing beside the strip: where each stands and the way its nose points
+        **({"parked": [{"kind": p.get("kind", "flexwing"), "position": local(p["bng"]), "heading": p["heading"]}
+                       for p in cfg["parked"]]} if cfg.get("parked") else {}),
         # signs beside the taxiways: holding point names and the like
         **({"signs": [{"text": s["text"], "kind": s["kind"], "position": local(s["bng"]), "facing": s["facing"]}
                       for s in cfg["signs"]]} if cfg.get("signs") else {}),
@@ -579,7 +582,7 @@ def main() -> None:
     # pack's centre, and a runway added or moved can shift that by half a kilometre. (Sherburn's
     # were left 512 m out that way, with a hangar standing on the runway.) Then they are thrown
     # away, and put back below from objects/<id>/, which knows the centre it was measured from.
-    before = json.loads((out / "pack.json").read_text()).get("centreBng") if (out / "pack.json").exists() else None
+    before = json.loads((out / "pack.json").read_text(encoding="utf-8")).get("centreBng") if (out / "pack.json").exists() else None
     moved = before is not None and [float(v) for v in before] != [float(e_c), float(n_c)]
     for key, name in (("trees", "trees.bin"), ("buildings", "buildings.json"), ("features", "features.json")):
         if (out / name).exists():
@@ -604,7 +607,7 @@ def write_index() -> None:
     """The list of airfields the sim can offer: every pack that has been baked."""
     packs = []
     for path in sorted((ROOT / "public" / "scenery").glob("*/pack.json")):
-        pack = json.loads(path.read_text())
+        pack = json.loads(path.read_text(encoding="utf-8"))
         packs.append({"id": pack["id"], "name": pack["name"]})
     packs.sort(key=lambda p: p["name"])
     (ROOT / "public" / "scenery" / "index.json").write_text(json.dumps(packs, indent=1))

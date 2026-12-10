@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { isJpeg, isNearby, SHOT_MAX_BYTES, SHOT_MAX_KEPT, shotName, tidyShotInfo } from './src/shots.ts'
 
-// `npm run dev`        http://localhost:5173, for working on the Mac
+// `npm run dev`        http://localhost:5173, for working at the computer
 // `npm run dev:quest`  https on the local network, port 5174. The headset's
 //                      browser only allows VR on https pages.
 export default defineConfig(({ mode }) => ({
@@ -170,9 +170,10 @@ const SURFACES = ['hard', 'short-grass', 'long-grass', 'sand']
  * windsocks: [{ position, heightM }], barriers: [{ kind, heightM, points }] },
  * positions in metres east/north of the pack centre. Updates both the scenery
  * pack (so the sim picks it up on reload) and airfields/<id>.json (so a re-bake keeps it).
- * Only answers requests from this Mac: its own browser, whichever of the Mac's addresses the
- * page was opened at. (It used to know the Mac only as localhost, so the map page opened on
- * the Mac at the address given for the headset could not save, and said only "404".)
+ * Only answers requests from this computer: its own browser, whichever of the computer's
+ * addresses the page was opened at. (It used to know the computer only as localhost, so the
+ * map page opened on it at the address given for the headset could not save, and said only
+ * "404".)
  */
 function airfieldApi(): Plugin {
   const point = (v: unknown): Point => {
@@ -194,7 +195,7 @@ function airfieldApi(): Plugin {
         const id = (req.url ?? '').split('?')[0].replace(/^\//, '')
         // where the request came from, without the wrapping an IPv4 address gets on an IPv6 socket
         const from = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '').replace(/%.*$/, '')
-        // this Mac's own addresses, looked up each time as the network one can change
+        // this computer's own addresses, looked up each time as the network one can change
         const own = new Set(['127.0.0.1', '::1'])
         for (const list of Object.values(networkInterfaces())) for (const at of list ?? []) own.add(at.address.replace(/%.*$/, ''))
         if (req.method !== 'POST' || !/^[a-z0-9-]+$/.test(id)) {
@@ -204,7 +205,7 @@ function airfieldApi(): Plugin {
         }
         if (!own.has(from)) {
           res.statusCode = 403
-          res.end('Only a browser on the Mac the sim runs on can save. Open the map page there.')
+          res.end('Only a browser on the computer the sim runs on can save. Open the map page there.')
           return
         }
         let body = ''

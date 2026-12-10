@@ -55,6 +55,11 @@ export interface Pack {
    * `facing` is the way the front of the board faces, degrees clockwise from north.
    */
   signs?: { text: string; kind: 'location' | 'report'; position: [number, number]; facing: number }[]
+  /**
+   * Aircraft standing beside the strip, where an airfield's file lists them: where each
+   * stands, and the way its nose points, degrees clockwise from north.
+   */
+  parked?: { kind: 'flexwing'; position: [number, number]; heading: number }[]
   /** Files made by tools/bake_objects.py. */
   trees?: string
   buildings?: string

@@ -168,7 +168,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight)
 })
 
-// mouse look on the Mac
+// mouse look at the computer
 let dragging = false
 renderer.domElement.addEventListener('pointerdown', () => (dragging = true))
 addEventListener('pointerup', () => (dragging = false))

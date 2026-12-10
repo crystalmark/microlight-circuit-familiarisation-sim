@@ -92,7 +92,7 @@ def osm_things(cfg: dict, box: tuple[float, float, float, float]) -> dict | None
     import urllib.request
     path = CACHE / "osm" / f"{cfg['id']}.json"
     if path.exists():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     from pyproj import Transformer
     to_wgs = Transformer.from_crs(27700, 4326, always_xy=True)
     w, s_ = to_wgs.transform(box[0], box[1])
@@ -144,9 +144,9 @@ def best_rectangle(xs: np.ndarray, ys: np.ndarray) -> tuple[float, float, float,
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     debug = "--debug" in sys.argv
-    cfg = json.loads(Path(args[0]).read_text())
+    cfg = json.loads(Path(args[0]).read_text(encoding="utf-8"))
     out = ROOT / "public" / "scenery" / cfg["id"]
-    pack = json.loads((out / "pack.json").read_text())
+    pack = json.loads((out / "pack.json").read_text(encoding="utf-8"))
     e_c, n_c = pack["centreBng"]
     size = int(pack["rings"][1]["size"])
     margin = int(size / (GRID - 1))
@@ -365,7 +365,7 @@ def main() -> None:
 
     trees.tofile(out / "trees.bin")
     (out / "buildings.json").write_text(json.dumps(buildings, separators=(",", ":")))
-    pack = json.loads((out / "pack.json").read_text())  # re-read: the map page may have saved meanwhile
+    pack = json.loads((out / "pack.json").read_text(encoding="utf-8"))  # re-read: the map page may have saved meanwhile
     pack["trees"], pack["buildings"] = "trees.bin", "buildings.json"
     import shared_objects
     # turbines whose size the airfield's file gives are set to that, whatever the survey made of them

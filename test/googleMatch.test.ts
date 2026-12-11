@@ -3,7 +3,7 @@
 // Run: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { beside, carriedOver, farShare, findMast, fineRoundAbout, judge, middleLift, modelledRoundAbout, nearFirst, ROUND_ABOUT_M, sameTiles, standAt, type Reading } from '../src/googleMatch.ts'
+import { beside, between, carriedBy, carriedOver, farShare, findMast, doubtOf, fineRoundAbout, judge, middleLift, modelledRoundAbout, nearFirst, nearLift, ROUND_ABOUT_M, sameTiles, standAgain, standAt, standsOn, type Reading, type Sounded } from '../src/googleMatch.ts'
 
 /** A 6 m house, with how far Google's surface stands proud at it, seen through a fine tile or a coarse one. */
 const near = (proud: number): Reading => ({ proud, height: 6, across: 120 })
@@ -165,4 +165,71 @@ test('a change found at one thing is carried over to its neighbours, within the 
   assert.equal(carriedOver(21, 0.4), 0.4, 'a fence post left 21 m up by a coarse tile, and the post beside it just sounded at 0.4 m')
   assert.equal(carriedOver(0.4, 21), 21, 'and the other way, when the coarse tile comes back')
   assert.equal(carriedOver(1.2, 0.6), 1.2, 'the half metre between one post and the next is not passed on')
+})
+
+test('in view a thing stands on the ground as drawn; out of view only on finer ground than it has', () => {
+  const fine: Sounded = { height: 21, across: 740, shown: true, settled: false, piece: 7 }
+  // behind you, what a sounding meets is a stand-in kilometres wide and metres out
+  const standIn: Sounded = { height: 4.6, across: 5924, shown: false, settled: false, piece: 3 }
+  assert.equal(standsOn(fine, 20.5, 740), true)
+  assert.equal(standsOn({ ...fine, across: 370 }, 20.5, 740), true, 'in view and finer: at once')
+  // coming round to ground seen before, a coarse piece is drawn for a few frames until the fine one is back
+  assert.equal(standsOn({ ...fine, across: 2900 }, 20.5, 740), false, 'in view and coarser: not until it has settled')
+  assert.equal(standsOn({ ...fine, across: 2900, settled: true }, 20.5, 740), true, 'in view, coarser, and there to stay')
+  assert.equal(standsOn(standIn, 20.5, 740), false, 'out of view and coarser: left as it was')
+  assert.equal(standsOn(standIn, 20.5), true, 'never yet stood: better than nothing')
+  // to the side of the view a coarse piece and its finer quarters take turns as the head moves
+  const quarter: Sounded = { height: 19.8, across: 370, shown: false, settled: false, piece: 9 }
+  assert.equal(standsOn(quarter, 20.5, 740), true, 'out of view but finer')
+  assert.equal(standsOn({ ...quarter, across: 740, piece: 4 }, 20.5, 370), false, 'and not back onto the coarse one')
+  assert.equal(standsOn({ ...quarter, across: 372, piece: 10 }, 20.5, 370), false, 'nor onto one as fine: only finer')
+  assert.equal(standsOn(null, 20.5), false, 'nothing loaded there')
+  assert.equal(standsOn({ ...fine, height: 120 }, 20.5), false, 'a tile not loaded properly yet')
+})
+
+test('a thing is sounded again for another piece in view, or a finer one out of view', () => {
+  assert.equal(standAgain(7, 7), false, 'the same piece, only out of view for a moment')
+  assert.equal(standAgain(7, 8), true, 'another tile has taken its place')
+  assert.equal(standAgain(undefined, 7), true, 'never yet stood')
+  assert.equal(standAgain(7, 8, false, 740, 370), false, 'a coarser piece out of view')
+  assert.equal(standAgain(7, 8, false, 185, 370), true, 'a finer piece out of view')
+  assert.equal(standAgain(undefined, 8, false, 5924), true, 'never yet stood, out of view')
+  assert.equal(standAgain(7, 7, false, 185, 370), false)
+  assert.equal(standAgain(7, 8, true, 740, 370, false), false, 'a coarser piece in view, not settled')
+  assert.equal(standAgain(7, 8, true, 740, 370, true), true, 'and once it has')
+  assert.equal(standAgain(7, 8, true, 370, 370, false), true, 'one as fine, in view')
+})
+
+test('a neighbour that has stood before is moved with the one sounded only for a big step', () => {
+  // a whole tile far off the one it replaces: everything on it is off by as much
+  assert.equal(carriedBy(2, 15), 17)
+  assert.equal(carriedBy(2, -21), -19)
+  // among trees one building goes down 4.9 m for a finer tile and the next one up: each waits for its own sounding
+  assert.equal(carriedBy(15.2, 4.9), 15.2)
+  assert.equal(carriedBy(15.2, -4.9), 15.2)
+  // never past the limit
+  assert.equal(carriedBy(20, 12), 25)
+})
+
+test('a tree stands on the ground as it runs between the four soundings round it', () => {
+  // level ground is level; a slope is followed; a corner is the sounding itself
+  assert.equal(between(10, 10, 10, 10, 0.3, 0.8), 10)
+  assert.equal(between(0, 8, 0, 8, 0.25, 0.9), 2)
+  assert.equal(between(0, 0, 8, 8, 0.1, 0.5), 4)
+  assert.equal(between(1, 2, 3, 4, 1, 1), 4)
+  assert.equal(between(1, 2, 3, 4, 0, 0), 1)
+  // woodland on one side and a clearing on the other: half-way between in the middle
+  assert.equal(between(12, 0, 12, 0, 0.5, 0.5), 6)
+})
+
+test('until all four are sounded the trees go by those that are, or by the middle of the square', () => {
+  assert.equal(nearLift([null, null, null, null], 7), 7)
+  assert.equal(nearLift([2, null, null, 4], 7), 3)
+  assert.equal(nearLift([0, 0, 0, null], 7), 0)
+})
+
+test('a tree is sunk a little where the soundings round it disagree, and not where they agree', () => {
+  assert.equal(doubtOf([3, 3, 3, 3]), 0)
+  assert.ok(Math.abs(doubtOf([0, 12, 1, 11]) - 1.2) < 1e-9)
+  assert.ok(Math.abs(doubtOf([-4, 6, 0, 0]) - 1) < 1e-9)
 })

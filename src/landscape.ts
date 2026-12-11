@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Pack } from './scenery'
-import { beside, CARRY_WITHIN, carriedOver, ENOUGH, farShare, fineRoundAbout, judge, LIFT_LIMIT, middleLift, modelledRoundAbout, nearFirst, sameTiles, standAt, type Reading } from './googleMatch'
+import { beside, between, CARRY_WITHIN, carriedBy, carriedOver, doubtOf, ENOUGH, farShare, fineRoundAbout, judge, LIFT_LIMIT, middleLift, modelledRoundAbout, nearFirst, nearLift, sameTiles, type Sounded, standAgain, standAt, standsOn, TREE_GRID, type Reading } from './googleMatch'
 
 // Trees and buildings found automatically from LIDAR (see tools/bake_objects.py).
 // Trees are simple lumpy crowns on a trunk; buildings are boxes, some with a
@@ -18,6 +18,9 @@ export interface LandscapeOptions {
 const SUN = new THREE.Vector3(-0.4, 0.55, 0.5).normalize()
 const TREE_CELL = 512 // metres: trees are grouped into squares this size so those behind you are skipped
 const BUILDING_CELL = 512
+/** How many grid squares across a square of trees is, and how far a tree's foot is sunk in the ground, metres. */
+const GRID_ACROSS = TREE_CELL / TREE_GRID
+const TREE_SUNK = 0.2
 /**
  * With Google's ground showing, a look at one member of one square is begun this often, seconds.
  * Each look is five soundings of Google's ground, one a frame, which is work: a headset gets fewer.
@@ -47,7 +50,10 @@ const STAND_CLEAR = 6
 const URGENT_A_FRAME = 6
 const URGENT_MS = 0.5
 
-/** One building, or one of the trees a square is sounded at: where it is, the sim's ground there, and how it stands on Google's. */
+/** Google's ground at a point, or null where nothing is loaded. */
+type Surface = (e: number, n: number) => Sounded | null
+
+/** One building, or one point of the grid a square of trees is sounded at: where it is, the sim's ground there, and how it stands on Google's. */
 interface Stood {
   e: number
   n: number
@@ -62,8 +68,33 @@ interface Stood {
   has: boolean
   /** True while it waits in its square's `urgent` line. */
   urgent: boolean
+  /** Which piece of Google's ground it was last stood on, and how wide that is, metres. */
+  on?: number
+  across?: number
+  /** While it waits: the piece of ground whose coming into view it waits on. */
+  due?: number
+  /** While it waits with a neighbour's sounding carried over to it: how far it was raised before that. */
+  before?: number
   /** While it waits there: how far off the neighbour was whose sounding has been carried over to it (`carriedOver`), metres squared. */
   from?: number
+  /** For a point of a square of trees' grid: which point, counting along each row from the south-west. */
+  spot?: number
+}
+
+/**
+ * How the trees of one piece of a square stand on its grid of soundings. The trees are kept
+ * in the order of the grid squares they stand in, so that those round one point are a few
+ * runs of them.
+ */
+interface TreeStand {
+  /** The grid's points that have trees by them, and where each point of the whole grid is among those (-1: not there). */
+  points: Stood[]
+  spots: Int16Array
+  /** Where each grid square's trees begin, with the end of the last. */
+  runs: Int32Array
+  /** Each tree's foot on the sim's own ground, and how far across and up its grid square it stands (0 to 1). */
+  own: Float32Array
+  frac: Float32Array
 }
 
 /** One square of trees or buildings, drawn as one piece, with some of its members to judge it by: east, north, height. */
@@ -97,7 +128,7 @@ interface Patch {
   airfield?: boolean
   /** Looks still to be made in a hurry, because finer tiles have come than it was judged by. */
   hurry?: number
-  /** What is stood on Google's ground: each building by itself, or for trees the ones the whole square is moved by. */
+  /** What is stood on Google's ground: each building by itself, or for trees the points of the square's grid (held by the greater of its two pieces). */
   stood: Stood[]
   /** Which of those is sounded next. */
   level: number
@@ -107,6 +138,11 @@ interface Patch {
   fresh?: number
   /** For buildings: every corner as it was on the sim's own ground. */
   base?: Float32Array
+  /** For trees: how they stand on the square's grid of soundings. */
+  trees?: TreeStand
+  /** For the piece of trees that holds the grid (`stood`): every piece of the square, and the middle of what has been sounded. */
+  drawn?: Patch[]
+  rough?: number
 }
 const few = <T>(list: T[], n: number): T[] => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]))
 
@@ -140,7 +176,7 @@ export class Landscape {
    * forty frames a second the looks, which follow straight on from one another, took every
    * frame: nothing was stood on the ground at all.)
    */
-  matchGoogle(dt: number, e: number, n: number, surface: (e: number, n: number) => { height: number; across: number } | null) {
+  matchGoogle(dt: number, e: number, n: number, surface: Surface) {
     this.clock += dt
     this.sinceCheck += dt
     this.sinceLevel += dt
@@ -153,7 +189,7 @@ export class Landscape {
   }
 
   /** Begin a look at the square whose turn it is. False if there is none to look at. */
-  private beginLook(e: number, n: number, surface: (e: number, n: number) => { height: number; across: number } | null): boolean {
+  private beginLook(e: number, n: number, surface: Surface): boolean {
     this.sinceCheck = 0
     let pick: Patch | null = null
     let most = -Infinity
@@ -196,27 +232,32 @@ export class Landscape {
   }
 
   /**
-   * Stand one building, or one square of trees, on Google's ground as it is drawn now: the
-   * one that has waited longest for how near it is. One sounding.
+   * Stand one building, or the trees round one point of a square's grid, on Google's ground
+   * as it is drawn now: the one that has waited longest for how near it is. One sounding.
    *
    * Each building stands by itself. A square used to be moved as one piece by the lowest
    * reading in it, and on a hillside, where Google's ground is off the survey by different
-   * amounts across a field, that left some sheds buried and others a metre in the air.
+   * amounts across a field, that left some sheds buried and others a metre in the air. The
+   * trees of a square were moved as one piece for longer, and hung in the air the same way
+   * (`TREE_GRID`).
    */
   /**
    * Google's ground has changed between these easts and northings (a tile has taken
    * another's place): what stands there is stood on it again before anything else. Waiting
    * for its turn took a minute, and for that minute a farm hung over ground that had dropped away.
    */
-  groundChanged(e0: number, e1: number, n0: number, n1: number) {
+  groundChanged(e0: number, e1: number, n0: number, n1: number, piece: number, inView = true, across = 0, settled = true) {
     const reach = BUILDING_CELL / 2
     for (const p of this.patches) {
       if (!p.stood.length || p.centre[0] < e0 - reach || p.centre[0] > e1 + reach || p.centre[1] < n0 - reach || p.centre[1] > n1 + reach) continue
       p.stood.forEach((s, i) => {
         if (s.e < e0 || s.e > e1 || s.n < n0 || s.n > n1) return
+        // (not what already stands on this piece, nor for a coarser piece out of view)
+        if (!standAgain(s.on, piece, inView, across, s.across, settled)) return
         // (one already waiting, that a neighbour's sounding was carried over to, waits for the next)
         if (!s.urgent || s.from !== undefined) p.fresh = (p.fresh ?? 0) + 1
         s.from = undefined
+        s.due = piece
         if (s.urgent) return
         s.urgent = true
         p.urgent.push(i)
@@ -225,7 +266,7 @@ export class Landscape {
   }
 
   /** Stands one building or tree on Google's ground. True if it was one whose ground had changed: there may be more. */
-  private keepLevel(e: number, n: number, surface: (e: number, n: number) => { height: number; across: number } | null): boolean {
+  private keepLevel(e: number, n: number, surface: Surface): boolean {
     // First, whatever Google's ground has changed under: the nearest square that has any
     // which no neighbour's sounding has been carried over to yet (so that every square the
     // change reached has one sounding in the first frames), and then the nearest with any.
@@ -275,8 +316,29 @@ export class Landscape {
     this.sinceLevel = 0
     s.at = this.clock
     const there = surface(s.e, s.n)
-    // (a reading wildly off the sim's own ground is a tile that has not loaded properly yet)
-    if (!there || Math.abs(there.height - s.own) > 2 * LIFT_LIMIT) return changed
+    const raise = (t: Stood) => {
+      const base = pick.base
+      if (!base) return
+      const at = (pick.mesh as THREE.Mesh).geometry.attributes.position as THREE.BufferAttribute
+      for (let v = t.start; v < t.start + t.count; v++) at.setY(v, base[v * 3 + 1] + t.lift)
+      at.addUpdateRange(t.start * 3, t.count * 3)
+      at.needsUpdate = true
+    }
+    const carried = s.before
+    s.before = undefined
+    s.due = undefined
+    // only on ground in view, or finer than it has, and not on a tile that has not loaded properly yet (`standsOn`)
+    if (!standsOn(there, s.own, s.across)) {
+      // (and what a neighbour passed on to it meanwhile is taken back)
+      if (carried !== undefined && carried !== s.lift) {
+        s.lift = carried
+        raise(s)
+      }
+      return changed
+    }
+    const stoodOn = s.on
+    s.on = there.piece
+    s.across = there.across
     // finer tiles here than the square was judged by: judge it again soon
     const judged = pick.follows ?? pick
     let finest = Infinity
@@ -284,19 +346,17 @@ export class Landscape {
     if (there.across < finest * 0.5 && !judged.hurry) judged.hurry = ENOUGH
     const lift = standAt(there.height - s.own)
     const change = lift - s.lift
+    // how far it has moved from where it last stood for itself
+    const moved = lift - (carried ?? s.lift)
+    const had = s.has
     s.has = true
     const base = pick.base
     if (!base) {
-      if (Math.abs(change) < 0.05) return changed
+      // a point of a square of trees' grid: the trees round it are stood again
+      if (had && Math.abs(change) < 0.05) return changed
       s.lift = lift
-      this.lift(pick, middleLift(pick.stood.filter((t) => t.has).map((t) => t.lift)))
+      this.standTrees(pick, s)
       return changed
-    }
-    const at = (pick.mesh as THREE.Mesh).geometry.attributes.position as THREE.BufferAttribute
-    const raise = (t: Stood) => {
-      for (let v = t.start; v < t.start + t.count; v++) at.setY(v, base[v * 3 + 1] + t.lift)
-      at.addUpdateRange(t.start * 3, t.count * 3)
-      at.needsUpdate = true
     }
     if (Math.abs(change) >= 0.05) {
       s.lift = lift
@@ -308,10 +368,16 @@ export class Landscape {
         const t = pick.stood[i]
         const off = (t.e - s.e) ** 2 + (t.n - s.n) ** 2
         if (off > CARRY_WITHIN ** 2 || off >= (t.from ?? Infinity)) continue
+        // (only to one never yet stood, or one that stood on the same piece as this did and
+        // waits on the same piece: one that waits because the piece next door came into
+        // view stands on other ground, and was moved by it for a moment, in plain sight)
+        if (t.on !== undefined && (t.due !== there.piece || t.on !== stoodOn)) continue
         if (t.from === undefined && pick.fresh) pick.fresh--
         t.from = off
-        const theirs = carriedOver(t.lift, lift)
+        // one never stood goes as high as this one; one that has been is moved by as much as this was (`carriedBy`)
+        const theirs = t.on === undefined ? carriedOver(t.lift, lift) : carriedBy(t.before ?? t.lift, moved)
         if (theirs === t.lift) continue
+        t.before ??= t.lift
         t.lift = theirs
         raise(t)
       }
@@ -326,7 +392,7 @@ export class Landscape {
    */
   private look: { pick: Patch; i: number; top: { height: number; across: number } | null; d: number; sides: (number | null)[] } | null = null
 
-  private carryOn(surface: (e: number, n: number) => { height: number; across: number } | null) {
+  private carryOn(surface: Surface) {
     const look = this.look!
     const { pick, i } = look
     const [se, sn, h] = pick.samples[i]
@@ -390,10 +456,55 @@ export class Landscape {
     }
   }
 
-  private lift(p: Patch, by: number) {
-    if (p.mesh.position.y === by) return
-    p.mesh.position.y = by
-    p.mesh.updateMatrix()
+  /**
+   * One point of a square of trees' grid has been sounded: stand the trees round it on
+   * Google's ground. A tree with all four points round it sounded stands on the ground as it
+   * runs between them; until then it is raised from the sim's own ground by what the points
+   * sounded so far say, or with none of them by the middle of the whole square.
+   */
+  private standTrees(lead: Patch, point?: Stood) {
+    const points = lead.stood
+    const sounded = points.filter((t) => t.has)
+    const rough = sounded.length === points.length ? (lead.rough ?? 0) : middleLift(sounded.map((t) => t.lift))
+    // (the middle only matters to trees not yet reached: when it shifts, they are all moved)
+    const whole = point === undefined || Math.abs(rough - (lead.rough ?? 0)) >= 0.5
+    if (whole) lead.rough = rough
+    const across = GRID_ACROSS + 1
+    const i = (point?.spot ?? 0) % across
+    const j = Math.floor((point?.spot ?? 0) / across)
+    for (const p of lead.drawn ?? []) {
+      const t = p.trees!
+      const at = (p.mesh as THREE.InstancedMesh).instanceMatrix
+      const array = at.array as Float32Array
+      const square = (gi: number, gj: number) => {
+        if (gi < 0 || gj < 0 || gi >= GRID_ACROSS || gj >= GRID_ACROSS) return
+        const from = t.runs[gi + gj * GRID_ACROSS]
+        const to = t.runs[gi + gj * GRID_ACROSS + 1]
+        if (from === to) return
+        const [a, b, c, d] = [gi + gj * across, gi + 1 + gj * across, gi + (gj + 1) * across, gi + 1 + (gj + 1) * across].map((spot) => t.points[t.spots[spot]])
+        if (a.has && b.has && c.has && d.has) {
+          const [ha, hb, hc, hd] = [a, b, c, d].map((corner) => corner.own + corner.lift)
+          // (a little lower where the four disagree: see `TREE_DOUBT`)
+          const sunk = TREE_SUNK + doubtOf([a.lift, b.lift, c.lift, d.lift])
+          for (let v = from; v < to; v++) array[v * 16 + 13] = between(ha, hb, hc, hd, t.frac[v * 2], t.frac[v * 2 + 1]) - sunk
+        } else {
+          const by = nearLift([a, b, c, d].map((corner) => (corner.has ? corner.lift : null)), lead.rough ?? 0)
+          for (let v = from; v < to; v++) array[v * 16 + 13] = t.own[v] + by
+        }
+        if (!whole) at.addUpdateRange(from * 16, (to - from) * 16)
+      }
+      if (whole) {
+        for (let gj = 0; gj < GRID_ACROSS; gj++) for (let gi = 0; gi < GRID_ACROSS; gi++) square(gi, gj)
+        at.clearUpdateRanges()
+      } else {
+        // the four grid squares that meet at the point
+        square(i - 1, j - 1)
+        square(i, j - 1)
+        square(i - 1, j)
+        square(i, j)
+      }
+      at.needsUpdate = true
+    }
   }
 
   /** Back to the sim's own ground: everything shows. */
@@ -409,9 +520,12 @@ export class Landscape {
       p.tries = 0
       p.hurry = 0
       p.level = 0
-      for (const s of p.stood) Object.assign(s, { lift: 0, at: -Infinity, has: false })
+      for (const s of p.stood) Object.assign(s, { lift: 0, at: -Infinity, has: false, on: undefined, across: undefined, due: undefined, before: undefined })
       all(p)
-      this.lift(p, 0)
+      if (p.drawn) {
+        p.rough = 0
+        this.standTrees(p)
+      }
       if (p.base) {
         const at = (p.mesh as THREE.Mesh).geometry.attributes.position as THREE.BufferAttribute
         ;(at.array as Float32Array).set(p.base)
@@ -458,45 +572,88 @@ export class Landscape {
     const shapes = [treeShape(detail, 1.05, 0.36, 0.63), treeShape(detail, 0.9, 0.42, 0.57)]
     const material = new THREE.MeshBasicMaterial({ vertexColors: true })
 
-    const cells = new Map<string, number[]>()
+    // each 512 m square's trees, as two pieces: one of each shape
+    const cells = new Map<string, [number[], number[]]>()
     for (let i = 0; i < count; i++) {
-      const e = data[i * FIELDS]
-      const n = data[i * FIELDS + 1]
-      const key = `${Math.floor(e / TREE_CELL)},${Math.floor(n / TREE_CELL)},${i % 2}`
-      let list = cells.get(key)
-      if (!list) cells.set(key, (list = []))
-      list.push(i)
+      const key = `${Math.floor(data[i * FIELDS] / TREE_CELL)},${Math.floor(data[i * FIELDS + 1] / TREE_CELL)}`
+      let pieces = cells.get(key)
+      if (!pieces) cells.set(key, (pieces = [[], []]))
+      pieces[i % 2].push(i)
     }
 
     const m = new THREE.Matrix4()
     const colour = new THREE.Color()
-    for (const [key, list] of cells) {
-      const shape = shapes[Number(key.split(',')[2])]
-      const mesh = new THREE.InstancedMesh(shape, material, list.length)
-      list.forEach((i, k) => {
-        const [e, n, h, r] = [data[i * FIELDS], data[i * FIELDS + 1], data[i * FIELDS + 2], data[i * FIELDS + 3]]
-        m.makeScale(r, h, r).setPosition(e, ground(e, n) - 0.2, -n)
-        mesh.setMatrixAt(k, m)
-        mesh.setColorAt(k, colour.setRGB(data[i * FIELDS + 4], data[i * FIELDS + 5], data[i * FIELDS + 6], THREE.SRGBColorSpace))
-      })
-      mesh.computeBoundingSphere()
-      mesh.matrixAutoUpdate = false
-      this.group.add(mesh)
+    const across = GRID_ACROSS + 1
+    for (const [key, pieces] of cells) {
       const [ce, cn] = key.split(',').map(Number)
-      this.patches.push({
-        mesh,
-        centre: [(ce + 0.5) * TREE_CELL, (cn + 0.5) * TREE_CELL],
-        samples: few(list, JUDGED_BY).map((i) => [data[i * FIELDS], data[i * FIELDS + 1], data[i * FIELDS + 2]]),
-        seen: [],
-        next: 0,
-        checked: -Infinity,
-        cell: `${ce},${cn}`,
-        // the whole square is moved by a few of its trees, spread over it
-        stood: few(list, 5).map((i) => stoodAt(data[i * FIELDS], data[i * FIELDS + 1], ground)),
-        level: 0,
-        urgent: [],
+      const [e0, n0] = [ce * TREE_CELL, cn * TREE_CELL]
+      // which grid square a tree stands in, counting along each row from the south-west
+      const gridOf = (i: number) => {
+        const gi = Math.min(GRID_ACROSS - 1, Math.max(0, Math.floor((data[i * FIELDS] - e0) / TREE_GRID)))
+        const gj = Math.min(GRID_ACROSS - 1, Math.max(0, Math.floor((data[i * FIELDS + 1] - n0) / TREE_GRID)))
+        return gi + gj * GRID_ACROSS
+      }
+      // The square's grid of soundings: only the points that have trees by them. The greater
+      // piece holds them, and both pieces stand by them.
+      const spots = new Int16Array(across * across).fill(-1)
+      const points: Stood[] = []
+      for (const list of pieces)
+        for (const i of list) {
+          const g = gridOf(i)
+          const [gi, gj] = [g % GRID_ACROSS, Math.floor(g / GRID_ACROSS)]
+          for (const spot of [gi + gj * across, gi + 1 + gj * across, gi + (gj + 1) * across, gi + 1 + (gj + 1) * across]) {
+            if (spots[spot] >= 0) continue
+            spots[spot] = points.length
+            points.push({ ...stoodAt(e0 + (spot % across) * TREE_GRID, n0 + Math.floor(spot / across) * TREE_GRID, ground), spot })
+          }
+        }
+      const made: Patch[] = []
+      pieces.forEach((unsorted, which) => {
+        if (!unsorted.length) return
+        const list = [...unsorted].sort((a, b) => gridOf(a) - gridOf(b))
+        const shape = shapes[which]
+        const mesh = new THREE.InstancedMesh(shape, material, list.length)
+        const runs = new Int32Array(GRID_ACROSS * GRID_ACROSS + 1)
+        const own = new Float32Array(list.length)
+        const frac = new Float32Array(list.length * 2)
+        list.forEach((i, k) => {
+          const [e, n, h, r] = [data[i * FIELDS], data[i * FIELDS + 1], data[i * FIELDS + 2], data[i * FIELDS + 3]]
+          const g = gridOf(i)
+          runs[g + 1] = k + 1
+          own[k] = ground(e, n) - TREE_SUNK
+          frac[k * 2] = Math.min(1, Math.max(0, (e - e0) / TREE_GRID - (g % GRID_ACROSS)))
+          frac[k * 2 + 1] = Math.min(1, Math.max(0, (n - n0) / TREE_GRID - Math.floor(g / GRID_ACROSS)))
+          m.makeScale(r, h, r).setPosition(e, own[k], -n)
+          mesh.setMatrixAt(k, m)
+          mesh.setColorAt(k, colour.setRGB(data[i * FIELDS + 4], data[i * FIELDS + 5], data[i * FIELDS + 6], THREE.SRGBColorSpace))
+        })
+        // (a grid square with no trees begins where the one before it ended)
+        for (let g = 1; g < runs.length; g++) runs[g] = Math.max(runs[g], runs[g - 1])
+        mesh.computeBoundingSphere()
+        // each tree goes up or down to stand on Google's ground: allow for that in what counts as in view
+        mesh.boundingSphere!.radius += LIFT_LIMIT
+        mesh.matrixAutoUpdate = false
+        this.group.add(mesh)
+        made.push({
+          mesh,
+          centre: [(ce + 0.5) * TREE_CELL, (cn + 0.5) * TREE_CELL],
+          samples: few(list, JUDGED_BY).map((i) => [data[i * FIELDS], data[i * FIELDS + 1], data[i * FIELDS + 2]]),
+          seen: [],
+          next: 0,
+          checked: -Infinity,
+          cell: key,
+          stood: [],
+          level: 0,
+          urgent: [],
+          trees: { points, spots, runs, own, frac },
+        })
+        this.triangles += (shape.index!.count / 3) * list.length
       })
-      this.triangles += (shape.index!.count / 3) * list.length
+      const lead = made.reduce((best, p) => ((best.mesh as THREE.InstancedMesh).count >= (p.mesh as THREE.InstancedMesh).count ? best : p))
+      lead.stood = points
+      lead.drawn = made
+      lead.rough = 0
+      this.patches.push(...made)
     }
     this.trees = count
   }

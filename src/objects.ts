@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { buildRunwaySurface } from './runwaySurface.ts'
 import type { BarrierKind, Pack } from './scenery'
-import { CARRY_WITHIN, carriedOver, LIFT_LIMIT, standAt } from './googleMatch.ts'
+import { CARRY_WITHIN, carriedBy, carriedOver, type Sounded, standAgain, standAt, standsOn } from './googleMatch.ts'
 
 // Things that stand up from the ground near the airfield: windsocks, walls,
 // fences and hedges placed by hand on the map page. They give you something
@@ -11,7 +11,7 @@ import { CARRY_WITHIN, carriedOver, LIFT_LIMIT, standAt } from './googleMatch.ts
 type Point = [number, number]
 type Ground = (e: number, n: number) => number
 /** Another surface to stand things on, such as Google's ground: its height at a point and how big the tile there is. */
-type Surface = (e: number, n: number) => { height: number; across: number } | null
+type Surface = (e: number, n: number) => Sounded | null
 /** What to stand on the ground. Giving the runways as well puts white markers down their edges. */
 export type Placed = Pick<Pack, 'windsocks' | 'barriers' | 'signs'> & { runways?: Pack['runways'] }
 
@@ -28,6 +28,13 @@ interface Footing {
   read: boolean
   /** True when the other surface has changed here since it was read: it is read again before its turn. */
   urgent: boolean
+  /** Which piece of the other surface it was last stood on, and how wide that is, metres. */
+  on?: number
+  across?: number
+  /** While it waits: the piece whose coming into view it waits on. */
+  due?: number
+  /** While it waits with a neighbour's reading carried over to it: how far it was raised before that. */
+  before?: number
   /**
    * While it waits: how far off the neighbour was whose reading has been carried over to it
    * (`carriedOver`), metres squared. Infinity when none has been.
@@ -153,14 +160,17 @@ export class AirfieldObjects {
    * tile has taken another's place): whatever stands there is stood on it again before
    * anything else.
    */
-  groundChanged(e0: number, e1: number, n0: number, n1: number) {
+  groundChanged(e0: number, e1: number, n0: number, n1: number, piece: number, inView = true, across = 0, settled = true) {
     if (!this.footings.length || e1 < this.reach[0] || e0 > this.reach[1] || n1 < this.reach[2] || n0 > this.reach[3]) return
     this.footings.forEach((f, i) => {
       if (f.e < e0 || f.e > e1 || f.n < n0 || f.n > n1) return
+      // (not what already stands on this piece, nor for a coarser piece out of view)
+      if (!standAgain(f.on, piece, inView, across, f.across, settled)) return
       // (one already waiting, that a neighbour's reading was carried over to, waits for the
       // next: what was carried was for ground that has now gone too. The ground changes in
       // steps as finer tiles come, and such a one kept the first step's correction only.)
       f.from = Infinity
+      f.due = piece
       if (f.urgent) return
       f.urgent = true
       this.urgent.push(i)
@@ -197,6 +207,10 @@ export class AirfieldObjects {
         f.read = false
         f.urgent = false
         f.from = Infinity
+        f.on = undefined
+        f.across = undefined
+        f.due = undefined
+        f.before = undefined
       }
       this.urgent = []
       this.rounds = 0
@@ -207,11 +221,23 @@ export class AirfieldObjects {
       const read = (f: Footing): boolean => {
         f.urgent = false
         f.from = Infinity
+        const carried = f.before
+        f.before = undefined
+        f.due = undefined
         const there = surface(f.e, f.n)
-        if (!there) return false // nothing loaded there yet: it is read when something is
-        f.read = true
-        // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
-        if (Math.abs(there.height - f.own) > 2 * LIFT_LIMIT) return false
+        if (there) f.read = true
+        // Only on ground in view, or finer than it has, and not on a tile that has not loaded
+        // properly yet (`standsOn`). Otherwise it is left as it was (and what a neighbour
+        // passed on to it meanwhile is taken back), and is read when something comes into view there.
+        if (!standsOn(there, f.own, f.across)) {
+          if (carried !== undefined && carried !== f.lift) {
+            f.lift = carried
+            moved = true
+          }
+          return false
+        }
+        f.on = there.piece
+        f.across = there.across
         const lift = standAt(there.height - f.own)
         if (Math.abs(lift - f.lift) > 0.02) {
           f.lift = lift
@@ -237,15 +263,24 @@ export class AirfieldObjects {
         const f = this.footings[this.urgent[pick]]
         this.urgent[pick] = this.urgent[this.urgent.length - 1]
         this.urgent.pop()
+        const stoodOn = f.on
+        // (where it last stood for itself, not where a neighbour's reading has put it meanwhile)
+        const was = f.before ?? f.lift
         if (!read(f)) continue
         // what it found is passed on to the neighbours still waiting that have had nothing from a nearer one (`carriedOver`)
         for (const i of this.urgent) {
           const g = this.footings[i]
           const off = (g.e - f.e) ** 2 + (g.n - f.n) ** 2
           if (off > CARRY_WITHIN ** 2 || off >= g.from) continue
+          // (only to one never yet stood, or one that stood on the same piece as this did
+          // and waits on the same piece: one that waits because the piece next door came
+          // into view stands on other ground, and was moved by it for a moment, in plain sight)
+          if (g.on !== undefined && (g.due !== f.on || g.on !== stoodOn)) continue
           g.from = off
-          const lift = carriedOver(g.lift, f.lift)
+          // one never stood goes as high as this one; one that has been is moved by as much as this was (`carriedBy`)
+          const lift = g.on === undefined ? carriedOver(g.lift, f.lift) : carriedBy(g.before ?? g.lift, f.lift - was)
           if (lift === g.lift) continue
+          g.before ??= g.lift
           g.lift = lift
           moved = true
         }

@@ -146,6 +146,77 @@ export const LIFT_LIMIT = 25
 export const standAt = (above: number) => Math.max(-LIFT_LIMIT, Math.min(LIFT_LIMIT, above))
 
 /**
+ * One sounding of Google's ground: its height above the sea, how wide the piece met is
+ * (metres: the narrower, the finer), whether that spot is in view of an eye, whether the
+ * piece has been in view for a moment or two (`SETTLED_AFTER`), and which piece it is (each
+ * has a number of its own).
+ */
+export interface Sounded {
+  height: number
+  across: number
+  shown: boolean
+  settled: boolean
+  piece: number
+}
+
+/** A piece of ground has settled when it has been in view this long, seconds. */
+export const SETTLED_AFTER = 1.5
+
+/**
+ * Whether a thing standing on a piece `stoodAcross` wide takes to another, `across` wide.
+ * In view: at once if it is as fine or finer, and a coarser one once it has settled. Out
+ * of view: only a finer one.
+ */
+const takesTo = (inView: boolean, settled: boolean, across: number, stoodAcross: number) =>
+  inView ? settled || across <= stoodAcross * 1.05 : across < stoodAcross * FINER
+
+/** A piece of ground is finer than another when it is this much narrower: tiles halve from one level to the next. */
+export const FINER = 0.75
+
+/**
+ * Whether a thing is to be stood on what a sounding met. `stoodAcross` is how wide the piece
+ * it stands on now is (left out for a thing never yet stood).
+ *
+ * Where the spot is in view, yes: it stands on the ground as it is drawn. Out of view,
+ * only on a finer piece than it stands on now.
+ *
+ * Google keeps its fine ground for where you are looking, and what it draws out of view
+ * comes and goes. Behind you the ground a sounding meets is a stand-in kilometres wide and
+ * metres out (at Carradale, one 5.9 km across and 16 m low where the piece in view is 740 m
+ * across). To either side of the view it is drawn a level or two coarser, and which pieces
+ * those are changes with the smallest movement of the head: a tile that just reaches into
+ * view has to be drawn fine, and then its neighbours out of view are drawn as fine
+ * themselves, where a moment before one coarse piece stood for them all. In a headset the
+ * head is never still, and 18 pieces a second came and went that way with the head held
+ * as still as it can be. Everything was stood on whatever a sounding met, so things out of
+ * view went up and down with them; and a square of trees is half a kilometre wide and
+ * moves as one, so the trees of it that were in view went up and down too, 1.2 m, several
+ * times a second. Now what is out of view keeps the best that has been found for it.
+ *
+ * In view, a coarser piece is taken to only once it has been there a moment or two. As the
+ * view comes round to ground seen before, the coarse piece that stood for it out of view
+ * is drawn for a few frames until the fine one is brought back, and everything there went
+ * down a metre and up again at the edge of the picture.
+ *
+ * And not on a reading wildly off the sim's own ground (`own`), which is a tile that has
+ * not loaded properly yet.
+ */
+export const standsOn = (there: Sounded | null, own: number, stoodAcross = Infinity): there is Sounded =>
+  there !== null && Math.abs(there.height - own) <= 2 * LIFT_LIMIT && takesTo(there.shown, there.settled, there.across, stoodAcross)
+
+/**
+ * Whether a thing has to be sounded again when a piece of Google's ground comes to be used
+ * where it is. Not when it is the piece the thing already stands on, which has only been
+ * out of view and come back. And not for a piece the thing would not be stood on anyway
+ * (`standsOn`): a coarser one out of view, or one in view that has not settled. `on` is the
+ * piece it was last stood on, if any, and `stoodAcross` how wide that is; `inView` is
+ * whether any of the new piece is in view, `settled` whether it has been for a moment or
+ * two, and `across` how wide it is.
+ */
+export const standAgain = (on: number | undefined, piece: number, inView = true, across = 0, stoodAcross = Infinity, settled = true) =>
+  on !== piece && takesTo(inView, settled, across, stoodAcross)
+
+/**
  * Carrying a change over to the neighbours. When a tile takes another's place, everything on
  * it is off by much the same amount at once, and it is thousands of things: every fence
  * post and runway marker of an airfield, every house of a town. Each is sounded in its turn,
@@ -166,12 +237,76 @@ export const CARRY_WITHIN = 120
 /** How far a thing still waiting is raised, given how far a neighbour just sounded is. */
 export const carriedOver = (lift: number, neighbours: number) => (Math.abs(neighbours - lift) < CARRY_OVER ? lift : neighbours)
 
-/** The same for the trees of a square, which move as one: the middle of what was sounded at some of them. */
+/**
+ * The same for a thing that has been stood before, on the same piece of ground as the
+ * neighbour was, and waits on the same new piece: it is moved by as much as the neighbour
+ * moved, not put as high as the neighbour is, and only when that is a big step
+ * (`CARRY_STEP`), which is a whole tile lying far off the one it replaces (21 m at
+ * Carlisle, 15 m west of Oxenhope). Neighbours are not as high as each other: among trees,
+ * where Google's surface is the tops in one place and the ground in the next, a building
+ * at 15 m was put at its neighbour's 8 m for a frame or two each time a finer tile came.
+ * Nor do they move by as much as each other there: at Carradale one building of a farm
+ * went down 4.9 m for a finer tile and the next one up 4.9 m, and those between were sent
+ * down and up again after them, in view, before their own soundings put them 0.3 m from
+ * where they began. A step smaller than that is left to each one's own sounding.
+ * `lift` is how far it was raised before anything was carried over.
+ */
+export const CARRY_STEP = 10
+export const carriedBy = (lift: number, neighbourMoved: number) => (Math.abs(neighbourMoved) < CARRY_STEP ? lift : standAt(lift + neighbourMoved))
+
+/** The middle of what was sounded at the points of a square of trees: where a tree stands until the ground round it has been sounded. */
 export function middleLift(aboves: number[]): number {
   if (!aboves.length) return 0
   const sorted = [...aboves].sort((a, b) => a - b)
   const mid = sorted.length >> 1
   return standAt(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2)
+}
+
+/**
+ * Trees are too many to sound Google's ground under each. A square of them is sounded at the
+ * points of a grid this far apart, metres, and each tree stands on the ground as it runs
+ * between the four points round it (`between`).
+ *
+ * A square of trees, 512 m across, used to be raised as one piece by the middle of five
+ * soundings. But Google's ground is off the sim's own by a different amount at every point:
+ * over woodland it is the tops of the trees, in a clearing it is the ground, and on a
+ * hillside a coarse piece cuts the corners. Measured round Carradale, the amount differed by
+ * 15 m across a typical square, 28% of the trees hung more than 2 m in the air (14% more
+ * than 5 m) and 38% were sunk more than 2 m. On a 64 m grid it is 3% and 3%, and 0.2% more
+ * than 5 m in the air; on a 32 m grid under 1%, for four times the soundings.
+ */
+export const TREE_GRID = 64
+
+/**
+ * A tree is sunk by this much of the difference between the four soundings round it (in how
+ * far each is off the sim's own ground). Where they agree the ground between them is known;
+ * where they differ by ten metres it is not, and a tree a metre short is not noticed where
+ * one hanging in the air is. Measured round Carradale on the 64 m grid: more than 2 m in the
+ * air falls from 3.2% of trees to 1.3%, and none is left more than 5 m up; sunk more than
+ * 2 m rises from 3% to 13%, and more than half its height from 1% to 4%.
+ */
+export const TREE_DOUBT = 0.1
+
+/** How far to sink a tree for that: `lifts` is how far each of the four points round it is raised. */
+export const doubtOf = (lifts: readonly number[]) => TREE_DOUBT * (Math.max(...lifts) - Math.min(...lifts))
+
+/** A height between four points at the corners of a square: `a` and `b` along the near side, `c` and `d` along the far side, `fx` across and `fy` up, each 0 to 1. */
+export const between = (a: number, b: number, c: number, d: number, fx: number, fy: number) => (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy
+
+/**
+ * How far to raise the trees between four grid points that have not all been sounded yet:
+ * by the average of those that have, or with none of them by the middle of the whole square
+ * (`rough`). `lifts` has null for a point not sounded.
+ */
+export function nearLift(lifts: readonly (number | null)[], rough: number): number {
+  let sum = 0
+  let count = 0
+  for (const lift of lifts)
+    if (lift !== null) {
+      sum += lift
+      count++
+    }
+  return count ? sum / count : rough
 }
 
 /** How much sooner a square close by takes its turn than one far off: six times at 400 m, evenly from 2.4 km out. */

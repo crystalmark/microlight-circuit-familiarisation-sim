@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Pack } from './scenery'
-import { findMast, LIFT_LIMIT, MAST_REACH, MAST_STEP, standAt } from './googleMatch.ts'
+import { findMast, MAST_REACH, MAST_STEP, type Sounded, standAgain, standAt, standsOn } from './googleMatch.ts'
 import { type Look, parkedFlexwing, parkedThreeAxis } from './parked.ts'
 
 // One-off things near an airfield that are worth having as landmarks: wind turbines, which
@@ -51,7 +51,7 @@ const HUNT_ACROSS = 100
 /** A turbine on Google's own mast is stood by the ground this far either side of it, metres. */
 const MAST_CLEAR = 8
 
-type Sounding = (e: number, n: number) => { height: number; across: number } | null
+type Sounding = (e: number, n: number) => Sounded | null
 
 interface Standing {
   thing: THREE.Object3D
@@ -62,6 +62,8 @@ interface Standing {
   across: number
   /** True when Google's ground has changed under it since it was stood. */
   urgent?: boolean
+  /** Which piece of Google's ground it was last stood on. */
+  on?: number
   /** For a turbine that has been moved onto Google's own mast: where that stands, east and north. */
   mast?: Point
   /** True for a turbine: it is stood by the ground either side of it, in case Google's own mast is where it stands. */
@@ -108,6 +110,7 @@ export class Features {
         s.across = Infinity
         s.urgent = false
         s.mast = undefined
+        s.on = undefined
       }
       for (const t of this.turbines) {
         t.whole.position.set(t.e, t.stands.own, -t.n)
@@ -146,8 +149,9 @@ export class Features {
    * stood on it again. (Each used to be settled for good by its first reading from a fine
    * tile, and was left in the air or in the ground when a coarse one came back.)
    */
-  groundChanged(e0: number, e1: number, n0: number, n1: number) {
-    for (const s of this.standing) if (s.e >= e0 && s.e <= e1 && s.n >= n0 && s.n <= n1) s.urgent = true
+  groundChanged(e0: number, e1: number, n0: number, n1: number, piece: number, inView = true, across = 0, settled = true) {
+    // (not what already stands on this piece, nor for a coarser piece out of view)
+    for (const s of this.standing) if (s.e >= e0 && s.e <= e1 && s.n >= n0 && s.n <= n1 && standAgain(s.on, piece, inView, across, s.across, settled)) s.urgent = true
     // a search for a mast that the change runs through is begun again: half of it would be of
     // one tile and half of another, a mast in neither, and the turbine marked as searched
     const of = this.hunt?.of
@@ -157,17 +161,18 @@ export class Features {
   /** Stand one thing on Google's ground as it is drawn now. */
   private stand(s: Standing, surface: Sounding) {
     s.urgent = false
-    let there: { height: number; across: number } | null
+    let there: Sounded | null
     if (s.slim) {
       // Not on top of Google's own mast, if it has one: the ground either side. (Sounded
       // where it stands, a turbine that Google has too was stood on the top of Google's.)
       const [e, n] = s.mast ?? [s.e, s.n]
       const sides = [surface(e + MAST_CLEAR, n), surface(e - MAST_CLEAR, n)].filter((r) => r !== null)
-      there = sides.length ? { height: avg(sides.map((r) => r.height)), across: Math.min(...sides.map((r) => r.across)) } : null
+      there = sides.length ? { height: avg(sides.map((r) => r.height)), across: Math.min(...sides.map((r) => r.across)), shown: sides.every((r) => r.shown), settled: sides.every((r) => r.settled), piece: sides[0].piece } : null
     } else there = surface(s.e, s.n)
-    // a reading wildly off the sim's own ground is a tile that has not loaded properly yet
-    if (!there || Math.abs(there.height - s.own) > 2 * LIFT_LIMIT) return
+    // only on ground in view, or finer than it has, and not on a tile that has not loaded properly yet (`standsOn`)
+    if (!standsOn(there, s.own, s.across)) return
     s.across = there.across
+    s.on = there.piece
     s.thing.position.y = s.own + standAt(there.height - s.own)
   }
   private nextStood = 0

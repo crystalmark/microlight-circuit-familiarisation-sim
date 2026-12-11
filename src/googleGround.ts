@@ -3,6 +3,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { Scheduler, TilesRenderer } from '3d-tiles-renderer'
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, ReorientationPlugin, TileCompressionPlugin, TilesFadePlugin } from '3d-tiles-renderer/plugins'
 import { ViewRide } from './ride'
+import { SETTLED_AFTER, type Sounded } from './googleMatch'
 import { BEYOND_M, type RunwayStrip } from './runwayGround'
 
 // Google's Photorealistic 3D Tiles as the ground you see, in place of the sim's own
@@ -127,6 +128,18 @@ interface Pressed {
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
+/** A change to Google's ground: where, and what is there now (see `takeChanges`). */
+export interface Changed {
+  e0: number
+  e1: number
+  n0: number
+  n1: number
+  piece: number
+  inView: boolean
+  settled: boolean
+  across: number
+}
+
 /** The middle value, each counted as many times as its weight. */
 function middle(values: { value: number; weight: number }[]): number {
   const sorted = [...values].sort((a, b) => a.value - b.value)
@@ -174,8 +187,22 @@ export class GoogleGround {
   private readonly strips: Strip[]
   private sinceFit = 0
   private startFailures = 0
-  /** The pieces of ground that were being shown when `takeChanges` was last asked. */
+  /** The pieces of ground in use, and those in view, when `takeChanges` was last asked. */
+  private wasActive = new Set<unknown>()
   private wasShown = new Set<unknown>()
+  /** Those in view that had settled when `takeChanges` was last asked, and those in view in the last frame. */
+  private wasSettled = new Set<unknown>()
+  private lastInView = new Set<unknown>()
+  /** Seconds since the start, to tell how long a piece of ground has been in view. */
+  private clock = 0
+  /** The pieces of ground some part of which may be in view of an eye in this frame. */
+  private inView = new Set<unknown>()
+  /** What each eye sees, without the margins to either side. */
+  private readonly sights: THREE.Frustum[] = []
+  private readonly sightMatrix = new THREE.Matrix4()
+  private readonly sightBox = new THREE.Box3()
+  /** How many pieces of ground have been given a number of their own. */
+  private pieces = 0
   /**
    * Google's ground is a piece of the globe, and it curves away: 2 m lower than a flat map
    * would have it 5 km from the airfield, 18 m at 15 km, 50 m at 25 km. The sim's world is
@@ -377,9 +404,23 @@ export class GoogleGround {
     tiles.update()
 
     const lift = this.group.position.y
+    this.clock += dt
+    ;[this.inView, this.lastInView] = [this.lastInView, this.inView]
+    this.inView.clear()
+    // what the eyes themselves can see, without the margins to either side
+    this.sights.length = views.length
+    views.forEach((view, i) => {
+      const sight = (this.sights[i] ??= new THREE.Frustum())
+      sight.setFromProjectionMatrix(this.sightMatrix.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse))
+    })
     for (const tile of tiles.visibleTiles) {
       const scene = (tile as unknown as { engineData?: { scene?: THREE.Object3D } }).engineData?.scene
       if (!scene) continue
+      if (this.inSight(scene, this.sights, lift)) {
+        this.inView.add(tile)
+        // (since when: a piece that goes out of view and comes back begins again)
+        if (!this.lastInView.has(tile) || scene.userData.since === undefined) scene.userData.since = this.clock
+      }
       let ball = scene.userData.ball as THREE.Sphere | undefined
       if (!ball) {
         // where it is and how big, worked out once (the ground only ever shifts up or down a little after this)
@@ -706,37 +747,84 @@ export class GoogleGround {
   }
 
   /**
-   * Google's ground at a point: its height in metres above sea level, and how wide the tile
-   * it comes from is, in metres (the narrower, the finer and the more to be trusted).
-   * Null where nothing is loaded.
+   * Google's ground at a point: its height in metres above sea level, how wide the tile it
+   * comes from is, in metres (the narrower, the finer and the more to be trusted), whether
+   * that spot is in view of an eye, and which piece of ground it is. Null where nothing is loaded.
    */
-  surfaceAt(e: number, n: number): { height: number; across: number } | null {
+  surfaceAt(e: number, n: number): Sounded | null {
     const hit = this.sound(e, n)
-    return hit ? { height: hit.point.y + this.flat(e, n), across: tileSize(hit.object) } : null
+    if (!hit) return null
+    // the piece of ground it belongs to: the whole of the tile
+    let piece = hit.object
+    while (piece.parent && piece.parent !== this.tiles.group) piece = piece.parent
+    // (in view as the eyes were when the ground was last chosen: before that, nothing is)
+    const shown = this.sights.some((sight) => sight.containsPoint(hit.point))
+    return { height: hit.point.y + this.flat(e, n), across: tileSize(hit.object), shown, settled: shown && this.settled(piece), piece: this.numberOf(piece) }
+  }
+
+  /**
+   * Whether any of a piece of ground may be in view of an eye: its box, as it came, against
+   * what each eye sees. `lift` is how far Google's ground is raised now.
+   */
+  private inSight(scene: THREE.Object3D, sights: THREE.Frustum[], lift: number): boolean {
+    let lies = scene.userData.box as { box: THREE.Box3; lift: number } | undefined
+    if (!lies) {
+      scene.updateWorldMatrix(true, true)
+      lies = scene.userData.box = { box: new THREE.Box3().setFromObject(scene), lift }
+    }
+    const box = this.sightBox.copy(lies.box)
+    box.min.y += lift - lies.lift
+    box.max.y += lift - lies.lift
+    return sights.some((sight) => sight.intersectsBox(box))
+  }
+
+  /** Whether a piece of ground has been in view for a moment or two. */
+  private settled(scene: THREE.Object3D): boolean {
+    return this.clock - ((scene.userData.since as number | undefined) ?? Infinity) >= SETTLED_AFTER
+  }
+
+  /** The number a piece of ground goes by. */
+  private numberOf(scene: THREE.Object3D): number {
+    return (scene.userData.piece ??= ++this.pieces) as number
   }
 
   /**
    * Where Google's ground has changed since this was last asked: each an oblong on the
-   * map, from east to east and north to north, metres. A piece of ground newly chosen to be
-   * shown is a finer or a coarser tile taking the place of what was there, at a height a
-   * metre or ten off it, so whatever stands there has to be stood on it again.
-   *
-   * It goes by the pieces the tile library has chosen (which is what a sounding meets), in
-   * view or not. It went by pieces coming into view at first, and turning your head set
-   * everything in sight to be stood again.
+   * map, from east to east and north to north, metres, with the number of the piece of
+   * ground now there, how wide it is, whether any of it may be in view, and whether it has
+   * been for a moment or two. A piece newly come is a finer or a coarser tile taking the
+   * place of what was there, at a height a metre or ten off it, so what stands there may
+   * have to be stood on it (`standAgain` says); and so is a piece that has come into view
+   * as the head turned, and one in view that has settled.
    */
-  takeChanges(): { e0: number; e1: number; n0: number; n1: number }[] {
-    const out: { e0: number; e1: number; n0: number; n1: number }[] = []
-    const shown = this.tiles.activeTiles as Set<unknown>
-    for (const tile of shown) {
-      if (this.wasShown.has(tile)) continue
+  takeChanges(): Changed[] {
+    const out: Changed[] = []
+    const active = this.tiles.activeTiles as Set<unknown>
+    const nowSettled = new Set<unknown>()
+    for (const tile of active) {
       const scene = (tile as { engineData?: { scene?: THREE.Object3D } }).engineData?.scene
       if (!scene) continue
-      scene.updateWorldMatrix(true, true)
-      const box = new THREE.Box3().setFromObject(scene)
-      out.push({ e0: box.min.x, e1: box.max.x, n0: -box.max.z, n1: -box.min.z })
+      const inView = this.inView.has(tile)
+      const settled = inView && this.settled(scene)
+      if (settled) nowSettled.add(tile)
+      if (this.wasActive.has(tile) && (!inView || this.wasShown.has(tile)) && (!settled || this.wasSettled.has(tile))) continue
+      // where it reaches on the map and how wide it is, worked out once (it only ever moves up and down)
+      let reach = scene.userData.reach as number[] | undefined
+      if (!reach) {
+        scene.updateWorldMatrix(true, true)
+        const box = new THREE.Box3().setFromObject(scene)
+        let across = Infinity
+        scene.traverse((part) => {
+          if ((part as THREE.Mesh).geometry) across = Math.min(across, tileSize(part))
+        })
+        reach = [box.min.x, box.max.x, -box.max.z, -box.min.z, across]
+        scene.userData.reach = reach
+      }
+      out.push({ e0: reach[0], e1: reach[1], n0: reach[2], n1: reach[3], piece: this.numberOf(scene), inView, settled, across: reach[4] })
     }
-    this.wasShown = new Set(shown)
+    this.wasActive = new Set(active)
+    this.wasShown = new Set(this.inView)
+    this.wasSettled = nowSettled
     return out
   }
 

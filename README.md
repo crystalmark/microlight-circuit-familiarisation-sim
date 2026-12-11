@@ -1312,11 +1312,49 @@ into VR.
   the finest tile they had ever been read from, and one read from a fine
   tile was left for five minutes: the windsock at Oxenhope hung 5 m in the
   air over coarse ground that had come back under it.
+- But only where the spot itself is in view (`standsOn` in
+  `src/googleMatch.ts`). Out of view, a thing is only ever moved onto finer
+  ground than it stands on, never back onto coarser. Google keeps its fine
+  ground for where you are looking, and what it draws out of view comes and
+  goes. Behind you a sounding meets a stand-in kilometres wide and metres
+  out (at Carradale, one 5.9 km across and 16 m low where the piece in view
+  is 740 m across). To either side of the view the ground is a level or two
+  coarser, and which pieces those are changes with the smallest movement of
+  the head: a tile that just reaches into view has to be drawn fine, and
+  then its neighbours out of view are drawn as fine themselves, where a
+  moment before one coarse piece stood for them all. A head in a headset is
+  never still. With the headset's settings and the view held as still as a
+  head can be, 18 pieces a second came and went that way, and things out of
+  view went up and down with them. A square of trees is half a kilometre
+  wide and was moved as one, so the trees of it that were in view went up
+  and down too: one square 1.2 m, fourteen times in 20 seconds. Now, in the
+  same 20 seconds, nothing moves once it has settled. (This was taken at
+  first for the flashing round the outlines of trees in the headset. It was
+  not: see the next but one.)
+- In view, a finer piece is taken to at once, and a coarser one only when
+  it has been in view for a second and a half. As the view comes round to
+  ground seen before, the coarse piece that stood for it is drawn for a few
+  frames until the fine one is brought back, and everything there went down
+  a metre and up again at the edge of the picture. Each piece of Google's
+  ground has a number, and a piece that comes back into view moves nothing
+  that already stands on it.
+- These were found by running the page with the headset's settings
+  (`?q=low&tilesmb=500&dissolve=0`, and the tile library's error target set
+  to 24). With the page's own settings the tiles dissolve in and out, far
+  fewer of them change, and none of it shows.
 - A change reaches thousands of things at once, and each is sounded in its
   turn, a few a frame, windsocks and signs first. So each one sounded
-  passes its height on to the neighbours still waiting within 120 m
-  (`carriedOver` in `src/googleMatch.ts`), and the first soundings are
-  spread across the airfield rather than taken from the nearest outwards.
+  passes what it found on to the neighbours still waiting within 120 m, and
+  the first soundings are spread across the airfield rather than taken from
+  the nearest outwards. One never yet stood is put as high as its neighbour
+  (`carriedOver` in `src/googleMatch.ts`). One that has been, and that stood
+  on the same piece of ground as the neighbour, is moved by as much as the
+  neighbour moved, and only for a step of 10 m or more (`carriedBy`), which
+  is a whole tile lying far off the one it replaces. Neighbours are not as
+  high as each other, least of all among trees, and do not move by as much
+  as each other either: at Carradale one building of a farm went down 4.9 m
+  for a finer tile and the next one up 4.9 m, and those between were sent
+  down and up after them, in view, before their own soundings came.
   Rounding a fast circuit at Carlisle on the Mac, the worst fence post in
   view was 1.6 m out a second after turning final; without this the last of
   them hung 21 m up for ten seconds.
@@ -1337,12 +1375,50 @@ into VR.
   sounded again at once, a few each frame; and a slow round of ten a second
   (twenty on the page) catches the rest. A building is stood by the ground
   6 m out from its long wall, not at its middle: in a town Google has half
-  modelled, the middle is Google's own roof. A square of trees
-  still moves as one, by the middle of five of its trees. Tried on the Mac
+  modelled, the middle is Google's own roof. Tried on the Mac
   with the tile memory squeezed to 350 MB at forty frames a second: flying
   out from Oxenhope, of 364 buildings within a kilometre ten stood more
   than 1.5 m high and one as far low, the worst 2.2 m out; before, half of
   them were out by up to 15 m.
+- Trees are too many to sound the ground under each, so each 512 m square
+  of them is sounded at the points of a 64 m grid, and every tree stands on
+  the ground as it runs between the four points round it (`TREE_GRID` in
+  `src/googleMatch.ts`, `standTrees` in `src/landscape.ts`). A square used
+  to be raised as one piece, by the middle of five soundings, and trees hung
+  in the air. Google's ground is off the sim's own by a different amount at
+  every point: over woodland it is the tops of the real trees, in a clearing
+  it is the ground, and on a hillside a coarse piece cuts the corners. Round
+  Carradale the amount differed by 15 m across a typical square. Measured
+  there on the Mac, at 3,800 trees within 2.6 km: 28% hung more than 2 m in
+  the air and 14% more than 5 m, and 38% were sunk more than 2 m. On the
+  grid, 1.3% are more than 2 m up, the worst 5.5 m, and 13% are sunk more
+  than 2 m: a tree is put a little lower where the four soundings round it
+  disagree (`TREE_DOUBT`), since one a metre short is not noticed and one
+  in the air is. There are about 2,900 grid points round Carradale where
+  there were 600 soundings before; they are sounded nearest first, at least
+  one a frame, so on a headset the far squares take a minute to settle and
+  until then go by the middle of what has been sounded, as before.
+- In the headset the outlines of the sim's trees and buildings flashed, ten
+  times a second, and so did the far ground. A picture that is redrawn has
+  to be sent to the graphics chip again, and three.js sends it when the
+  first thing wearing it is drawn, part-way through the frame. The Quest
+  smooths edges by keeping four samples of every dot until the frame is
+  finished, and sending a picture mid-frame makes it finish early: the
+  samples of everything drawn so far are thrown away, and whatever is drawn
+  afterwards no longer fits round those edges. The moving map redraws its
+  lettering ten times a second, and its turn to be drawn came after the
+  sim's trees and buildings and before Google's ground: for that one frame
+  every tree and building had a rim of bright dots against the ground
+  behind it. A recording from the headset shows it: one frame in three
+  (recorded at 30 a second) has ten times the bright single dots of its
+  neighbours, 9.3 times a second, all of them on the land and none on the
+  sea or the sky. Now every picture a frame needs is sent before the frame
+  is begun (`src/earlyTextures.ts`): the map's, the instruments', and each
+  piece of Google's ground as it first shows. On the Mac, flying a circle,
+  1,252 pictures were sent in 20 seconds and none of them inside a frame,
+  where the map's two had been, 20 times a second. The Mac does not draw
+  the way the Quest does and never showed the flashing: that it is gone,
+  from the outlines and from the far ground, was seen in the headset.
 - Where Google's ground has a wind turbine's mast in it, the sim's turbine
   is moved onto it and made as tall (`findMast` in `src/googleMatch.ts`).
   The map has the turbine a few metres from where Google's stands (3.8 m at

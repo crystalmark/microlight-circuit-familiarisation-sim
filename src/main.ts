@@ -7,6 +7,7 @@ import { HeightCue } from './heightCue'
 import { GroundDetail } from './groundDetail'
 import { CLOUD, COVERS, Clouds, type Cover } from './clouds'
 import { CreditPlate, googleCredit } from './credit'
+import { EarlyTextures } from './earlyTextures'
 import { EnterVr } from './enterVr'
 import { Features } from './features'
 import { AircraftShadow } from './shadow'
@@ -101,6 +102,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 renderer.setSize(innerWidth, innerHeight)
 renderer.xr.enabled = true
+const early = new EarlyTextures()
 renderer.xr.setReferenceSpaceType('local') // origin = where the headset is when VR starts
 // In the headset, sharpness matters most for reading the instruments, which sit low in the
 // view. So: no blurring of the edges of the picture (foveation), and the picture is drawn
@@ -1083,9 +1085,9 @@ async function start() {
       if (ground3d.matched) {
         const surface = (e: number, n: number) => ground3d.surfaceAt(e, n)
         for (const c of ground3d.takeChanges()) {
-          landscape?.groundChanged(c.e0, c.e1, c.n0, c.n1)
-          features?.groundChanged(c.e0, c.e1, c.n0, c.n1)
-          objects.groundChanged(c.e0, c.e1, c.n0, c.n1)
+          landscape?.groundChanged(c.e0, c.e1, c.n0, c.n1, c.piece, c.inView, c.across, c.settled)
+          features?.groundChanged(c.e0, c.e1, c.n0, c.n1, c.piece, c.inView, c.across, c.settled)
+          objects.groundChanged(c.e0, c.e1, c.n0, c.n1, c.piece, c.inView, c.across, c.settled)
         }
         landscape?.matchGoogle(dt, model.e, model.n, surface)
         features?.standOn(surface, dt, model.e, model.n)
@@ -1133,6 +1135,9 @@ async function start() {
       }
     }
 
+    // every picture this frame needs goes to the graphics chip now: one sent part-way through
+    // the frame makes the outlines of all that is already drawn sparkle in the headset
+    early.send(renderer, scene)
     renderer.render(scene, camera)
     if (input.shotRequested) {
       input.shotRequested = false
